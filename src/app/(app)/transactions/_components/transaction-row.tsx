@@ -546,7 +546,7 @@ export function PotRow({
   onEdit,
   onDelete,
 }: PotRowProps) {
-  const { t, plural, formatCurrency, formatDate } = useI18n();
+  const { t, plural, formatCurrency, formatDate, formatDayMonth } = useI18n();
   const progressWidth =
     pot.targetAmount != null && pot.targetAmount > 0
       ? `${Math.min(100, Math.round((pot.fundedAmount / pot.targetAmount) * 100))}%`
@@ -630,53 +630,66 @@ export function PotRow({
   }
 
   return (
-    <TableRow className="bg-muted/40 hover:bg-muted/60 border-t-2">
+    /* The band that heads a pot's run of transactions — roomier than the rows
+       it owns, and not clickable, so it doesn't light up under the cursor. */
+    <TableRow className="bg-muted/40 hover:bg-muted/40 border-t-2 [&>td]:py-3">
       <TableCell />
       {/* No colSpan anywhere in this table — every column needs its cell. */}
       {showCreator && <TableCell />}
-      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-        —
+      {/* The date column is the left rail: a marker here says a group starts,
+          where every other row says when it happened. */}
+      <TableCell className="whitespace-nowrap">
+        <Package
+          className="h-4 w-4 text-muted-foreground"
+          aria-label={t("tx.row.potBadge")}
+        />
       </TableCell>
-      <TableCell className="text-sm font-semibold">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Package className="h-4 w-4 text-muted-foreground" />
-            <span>{pot.name}</span>
-            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+      <TableCell className="max-w-[150px] sm:max-w-[300px] text-sm">
+        <div className="space-y-1.5">
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold truncate" title={pot.name}>
+              {pot.name}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">
               {t("tx.row.txCount", { count })}
-            </Badge>
-            {partialLabel && (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-1 font-normal cursor-help">
-                      <Filter className="h-2.5 w-2.5" />
-                      {t("tx.row.inRange")}
-                    </Badge>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">{partialLabel}</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            )}
-            {pot.targetAmount != null && pot.targetDate && (
-              <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-1 font-normal">
-                <Target className="h-2.5 w-2.5" />
+              {partialLabel && (
+                <>
+                  {" · "}
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="cursor-help underline decoration-dotted underline-offset-2">
+                          <Filter className="mr-0.5 inline h-2.5 w-2.5 align-[-0.1em]" />
+                          {t("tx.row.inRangeSuffix")}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="top">{partialLabel}</TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </>
+              )}
+            </span>
+          </div>
+          {/* Funding progress is a savings-target thing; a budget total with no
+              date isn't being saved toward. The bar carries its own figures so
+              it reads as a measure, not a stray rule under the name. */}
+          {pot.targetAmount != null && pot.targetDate && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              {pot.targetAmount > 0 && (
+                <span className="h-1 w-20 shrink-0 overflow-hidden rounded-full bg-muted-foreground/20">
+                  <span
+                    className="block h-full rounded-full bg-primary transition-all duration-500"
+                    style={{ width: progressWidth }}
+                  />
+                </span>
+              )}
+              <span className="truncate">
                 {t("tx.row.targetBy", {
                   funded: formatCurrency(pot.fundedAmount),
                   target: formatCurrency(pot.targetAmount),
-                  date: formatDate(pot.targetDate),
+                  date: formatDayMonth(pot.targetDate),
                 })}
-              </Badge>
-            )}
-          </div>
-          {/* Funding progress is a savings-target thing; a budget total with no
-              date isn't being saved toward. */}
-          {pot.targetAmount != null && pot.targetAmount > 0 && pot.targetDate && (
-            <div className="h-1 w-40 bg-muted rounded-full overflow-hidden">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-500"
-                style={{ width: progressWidth }}
-              />
+              </span>
             </div>
           )}
         </div>
