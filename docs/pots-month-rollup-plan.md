@@ -1,7 +1,11 @@
 # Plan: the month rollup on the Pots page
 
-Status: **not started**. The two commits before this one laid the groundwork
-(any pot can carry a date; its lines, not its date, decide its section).
+Status: **built** — `getMonthCommitments` (dashboard-queries), `GET /api/pots/month`,
+`MonthRollup` on the Pots page. Open questions taken at their simple answer:
+the current financial month only, and a spike's remainder counts (it is money
+the month still has to find, even if moving it is a transfer). Step 1 was done
+inside the new reader rather than by loosening `loadSpikeRowsBetween`, so the
+dashboard's spike list is unchanged.
 
 ## What it has to answer
 

@@ -325,6 +325,26 @@ export interface PotBudgetView {
   worstLine: { id: string; name: string; parentName: string | null; overBy: number } | null;
 }
 
+/** A pot dated inside the financial month, with what it still asks of it. */
+export interface PotMonthCommitment {
+  id: string;
+  name: string;
+  categoryColor: string | null;
+  targetDate: string;
+  /** Same split as potPhase: saving toward a bare total, spending a plan, or no total. */
+  phase: "none" | "saving" | "spending";
+  /** Unfunded remainder (saving), unspent plan (spending), 0 without a total. Never negative. */
+  committed: number;
+}
+
+/** The Pots page's month rollup: the budget plan plus what pots promised on top. */
+export interface PotsMonthRollup {
+  startDay: number;
+  /** The main budget plan's total for the financial month. */
+  planned: number;
+  pots: PotMonthCommitment[];
+}
+
 /** A pot on the dashboard's "Pot budgets" card. */
 export interface DashboardPotBudget {
   id: string;

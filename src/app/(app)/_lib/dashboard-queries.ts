@@ -41,8 +41,10 @@ import { formatCurrency, toIsoDate } from "@/lib/utils";
 import { effectiveExpenseAmount } from "@/lib/reimbursement-sql";
 import { excludeSplitChildren, excludeSplitParents } from "@/lib/split-sql";
 import { loadPotBudgetViews } from "@/lib/pot-budget-db";
+import { potPhase } from "@/lib/pot-budget";
 import type {
   DashboardPotBudget,
+  PotMonthCommitment,
   MonthMoneyView,
   SavingTowardSpike,
   SpikeImpactStatus,
@@ -659,6 +661,68 @@ export async function getPotBudgets(
       };
     })
     .sort((a, b) => rank[a.status] - rank[b.status] || b.pct - a.pct);
+}
+
+/**
+ * Pots dated inside [monthStart, monthEnd] and what each has promised but not
+ * yet spent — the part of the month the budget plan can't see, since it
+ * already counts what pots spend (see mergeCategorySpend). A pot saving toward
+ * a bare total owes its unfunded remainder, a pot being spent its unspent
+ * plan, and a pot with only a date owes nothing but is still listed: it is a
+ * thing that month. Floored at 0, so an overfunded or overspent pot can't
+ * cancel another's number. Archived pots are done.
+ */
+export async function getMonthCommitments(
+  userId: string,
+  monthStart: string,
+  monthEnd: string,
+  todayIso: string = toIsoDate(new Date()),
+): Promise<PotMonthCommitment[]> {
+  const rows = await db
+    .select({
+      id: transactionGroups.id,
+      name: transactionGroups.name,
+      categoryColor: categories.color,
+      targetAmount: transactionGroups.targetAmount,
+      targetDate: transactionGroups.targetDate,
+      fundedAmount: transactionGroups.fundedAmount,
+      itemized: sql<number>`${hasBudgetLines(userId)}`,
+    })
+    .from(transactionGroups)
+    .leftJoin(categories, eq(transactionGroups.categoryId, categories.id))
+    .where(
+      and(
+        eq(transactionGroups.userId, userId),
+        isNull(transactionGroups.archivedAt),
+        gte(transactionGroups.targetDate, monthStart),
+        lte(transactionGroups.targetDate, monthEnd),
+      ),
+    )
+    .orderBy(transactionGroups.targetDate);
+
+  const pots = rows.map((r) => ({
+    ...r,
+    targetDate: r.targetDate!,
+    phase: potPhase({ ...r, lineCount: Number(r.itemized) ? 1 : 0 }, todayIso),
+  }));
+  const spending = pots.filter((p) => p.phase === "spending");
+  const views = spending.length ? await loadPotBudgetViews(db, userId, spending) : new Map();
+
+  return pots.map((p) => ({
+    id: p.id,
+    name: p.name,
+    categoryColor: p.categoryColor,
+    targetDate: p.targetDate,
+    phase: p.phase,
+    committed:
+      p.targetAmount == null
+        ? 0
+        : Math.max(
+            0,
+            p.targetAmount -
+              (p.phase === "saving" ? (p.fundedAmount ?? 0) : (views.get(p.id)?.spent ?? 0)),
+          ),
+  }));
 }
 
 /**

@@ -8,6 +8,7 @@ import { PotCard } from "@/components/pot-card";
 import { CreatePotDialog, PotDialog } from "@/components/pot-dialog";
 import { AllocateToPotDialog } from "@/components/allocate-to-pot-dialog";
 import { usePots } from "@/hooks/use-pots";
+import { MonthRollup } from "./_components/month-rollup";
 import { QueryError } from "@/components/query-error";
 import { useCategories } from "@/hooks/use-categories";
 import { toIsoDate } from "@/lib/utils";
@@ -129,6 +130,7 @@ function PotsPageInner() {
         <EmptyState onCreate={() => setCreateOpen(true)} />
       ) : (
         <div className="space-y-8">
+          <MonthRollup />
           {activeSpikes.length > 0 && (
             <section className="space-y-3">
               <SectionHeader
