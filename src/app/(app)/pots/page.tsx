@@ -73,7 +73,14 @@ function PotsPageInner() {
       (b.targetDate ?? "").localeCompare(a.targetDate ?? "")
     );
     budgeted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    plain.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Soonest first for the ones that happen on a day, then the rest
+    // newest-first: a dated pot is something you are counting down to.
+    plain.sort((a, b) => {
+      if (a.targetDate && b.targetDate) return a.targetDate.localeCompare(b.targetDate);
+      if (a.targetDate) return -1;
+      if (b.targetDate) return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
     archived.sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? ""));
     return { activeSpikes, pastSpikes, budgeted, plain, archived };
   }, [pots]);

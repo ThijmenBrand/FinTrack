@@ -180,10 +180,19 @@ export type PotPhase = "none" | "saving" | "spending";
  * total is only ever being spent.
  */
 export function potPhase(
-  pot: { targetAmount: number | null; targetDate: string | null },
+  pot: { targetAmount: number | null; targetDate: string | null; lineCount: number },
   todayIso: string,
 ): PotPhase {
   if (pot.targetAmount == null) return "none";
+  // An itemized plan is a budget you spend against, whatever its date says.
+  // The two sections already describe this split — "planned events with a
+  // target date" against "pots you're spending against a budget" — and the
+  // lines are what tell them apart: a bare total with a deadline is a goal you
+  // put money aside for, while a broken-down total is a plan you spend down.
+  // Before this, the date alone decided, so dating a trip you were already
+  // paying for moved it into "saving toward" and reported its spending as
+  // savings progress.
+  if (pot.lineCount > 0) return "spending";
   if (pot.targetDate && todayIso < pot.targetDate) return "saving";
   return "spending";
 }

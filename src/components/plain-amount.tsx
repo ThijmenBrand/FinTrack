@@ -6,10 +6,12 @@ interface PlainAmountProps {
   netAmount: number;
   transactionCount: number;
   size: "card" | "detail";
+  /** When the thing this pot is for happens, if it has a date. */
+  when?: string;
 }
 
 /** Net-amount + transaction-count block for a non-spike pot, at card or detail scale. */
-export function PlainAmount({ netAmount, transactionCount, size }: PlainAmountProps) {
+export function PlainAmount({ netAmount, transactionCount, size, when }: PlainAmountProps) {
   const { plural, formatCurrency: fc } = useI18n();
   const amountSize = size === "detail" ? "text-3xl" : "text-lg";
   const color =
@@ -29,6 +31,8 @@ export function PlainAmount({ netAmount, transactionCount, size }: PlainAmountPr
         {size === "detail"
           ? plural(transactionCount, "pots.plainCountGrouped.one", "pots.plainCountGrouped.other")
           : plural(transactionCount, "pots.plainCount.one", "pots.plainCount.other")}
+        {/* A pot with no target still happens on a day; this is where it says so. */}
+        {when && <span className="before:content-['_·_']">{when}</span>}
       </p>
     </div>
   );

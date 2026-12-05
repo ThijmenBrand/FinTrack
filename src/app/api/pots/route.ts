@@ -61,14 +61,17 @@ export async function GET() {
 /** A target amount as stored: rounded to the cent, like every budget amount. */
 const toAmount = (v: unknown) => toCents(Number(v)) / 100;
 
-// Validate a target. The amount is the pot's budget total and can stand alone;
-// a date makes it a savings target ("spike"), which needs an amount to save to.
+// Validate a target. Both stand alone: the amount is the pot's budget total,
+// and the date is when the thing it is for actually happens.
+//
+// The date used to require an amount, on the reading that a date makes a pot a
+// savings target. It doesn't on its own — a weekend away in December is a
+// December thing whether or not you are saving a lump toward it, and with no
+// amount there is nothing to pace against anyway. What makes a pot a spike is
+// an amount with a deadline and no itemized plan; see potPhase.
 function validateTarget(targetAmount: unknown, targetDate: unknown): string | null {
   const hasAmount = targetAmount !== undefined && targetAmount !== null;
   const hasDate = targetDate !== undefined && targetDate !== null && targetDate !== "";
-  if (hasDate && !hasAmount) {
-    return "targetDate requires a targetAmount";
-  }
   if (hasAmount) {
     const n = toAmount(targetAmount);
     if (!Number.isFinite(n) || n <= 0 || n > MAX_POT_AMOUNT) {

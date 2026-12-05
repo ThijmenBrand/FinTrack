@@ -144,6 +144,11 @@ export function PotCard({
                 {pot.lineCount > 0
                   ? plural(pot.lineCount, "pots.card.lines.one", "pots.card.lines.other")
                   : plural(pot.transactionCount, "pots.plainCount.one", "pots.plainCount.other")}
+                {/* It is a plan you spend down, so the date is not a deadline
+                    to pace against — it only says when the thing is. */}
+                {pot.targetDate && (
+                  <span className="before:content-['_·_']">{dayLabel(i18n, pot.targetDate)}</span>
+                )}
               </p>
             }
           />
@@ -152,6 +157,7 @@ export function PotCard({
             netAmount={pot.netAmount}
             transactionCount={pot.transactionCount}
             size="card"
+            when={pot.targetDate ? dayLabel(i18n, pot.targetDate) : undefined}
           />
         )}
       </div>

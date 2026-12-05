@@ -307,9 +307,13 @@ describe("POST /api/pots", () => {
     expect(await list()).toEqual([]);
   });
 
-  it("refuses a target date without an amount", async () => {
+  // A weekend away in December is a December thing whether or not you are
+  // saving a lump toward it, and with no amount there is nothing to pace.
+  it("takes a date with no amount — the date says when, not how much", async () => {
     const res = await create({ name: "Trip", targetDate: "2026-07-01" });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(201);
+    const { id } = await res.json();
+    expect(await potRow(id)).toMatchObject({ target_amount: null, target_date: "2026-07-01" });
   });
 
   it("saves the pot and its lines together", async () => {
@@ -399,9 +403,16 @@ describe("PUT /api/pots", () => {
     expect(await potRow("pot-1")).toMatchObject({ target_amount: 500, target_date: null, funded_amount: 0 });
   });
 
-  it("refuses a date on a pot without a total", async () => {
+  it("dates a pot that has no total", async () => {
     await pot("pot-1");
-    expect((await update({ id: "pot-1", targetDate: "2027-01-01" })).status).toBe(400);
+    expect((await update({ id: "pot-1", targetDate: "2027-01-01" })).status).toBe(200);
+    expect(await potRow("pot-1")).toMatchObject({ target_amount: null, target_date: "2027-01-01" });
+  });
+
+  it("clears a date on its own, leaving the total alone", async () => {
+    await pot("pot-1", { targetAmount: 500, targetDate: "2027-01-01" });
+    expect((await update({ id: "pot-1", targetDate: null })).status).toBe(200);
+    expect(await potRow("pot-1")).toMatchObject({ target_amount: 500, target_date: null });
   });
 });
 

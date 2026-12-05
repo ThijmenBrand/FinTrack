@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, ArchiveRestore, Loader2 } from "lucide-react";
+import { Archive, ArchiveRestore, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,9 +26,14 @@ interface SettingsTabProps {
 }
 
 /**
- * Name and category, then the pot's lifecycle. The total and its date live
- * with the budget they belong to; this tab never sends them, so saving a
- * rename can't touch the plan.
+ * Name, category and date, then the pot's lifecycle. The total lives with the
+ * budget it belongs to; this tab never sends it, so saving a rename can't
+ * touch the plan.
+ *
+ * The date is here, not with the budget, because it is a fact about the thing
+ * the pot is for — when the trip is — and a pot with no budget at all still
+ * has one. Behind the budget's "Set a budget" button it was unreachable for
+ * exactly those pots.
  */
 export function SettingsTab({
   pot,
@@ -44,6 +49,7 @@ export function SettingsTab({
   const updatePot = useUpdatePot();
   const [name, setName] = useState(pot.name);
   const [categoryId, setCategoryId] = useState<string | null>(pot.categoryId);
+  const [targetDate, setTargetDate] = useState(pot.targetDate ?? "");
   const [error, setError] = useState(false);
   const [actionError, setActionError] = useState(false);
 
@@ -57,7 +63,13 @@ export function SettingsTab({
   };
 
   const trimmed = name.trim();
-  const dirty = trimmed !== pot.name || categoryId !== pot.categoryId;
+  const storedDate = pot.targetDate ?? "";
+  const dirty =
+    trimmed !== pot.name || categoryId !== pot.categoryId || targetDate !== storedDate;
+  // A bare total with a deadline is a goal you put money aside for; once the
+  // total is broken into lines it is a plan you spend down, and the date only
+  // says when. See potPhase — the hint has to tell the user which one they have.
+  const savingToward = pot.targetAmount != null && pot.lineCount === 0;
 
   const save = async () => {
     if (!trimmed || !dirty) return;
@@ -67,6 +79,7 @@ export function SettingsTab({
         id: pot.id,
         ...(trimmed !== pot.name ? { name: trimmed } : {}),
         ...(categoryId !== pot.categoryId ? { categoryId } : {}),
+        ...(targetDate !== storedDate ? { targetDate: targetDate || null } : {}),
       });
       onSaved?.();
     } catch {
@@ -98,6 +111,33 @@ export function SettingsTab({
             emptyLabel={t("pots.form.categoryPlaceholder")}
           />
           <p className="text-xs text-muted-foreground">{t("pots.settings.categoryHint")}</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pot-settings-date">{t("pots.settings.dateLabel")}</Label>
+          <div className="flex gap-1.5">
+            <Input
+              id="pot-settings-date"
+              type="date"
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+              className="min-w-0 flex-1"
+            />
+            {targetDate && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                onClick={() => setTargetDate("")}
+                aria-label={t("pots.budget.clearDate")}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t(savingToward ? "pots.settings.dateHintSaving" : "pots.settings.dateHint")}
+          </p>
         </div>
         <div className="flex items-center justify-end gap-3">
           {error && <span className="text-xs text-red-600 dark:text-red-400">{t("pots.settings.saveFailed")}</span>}

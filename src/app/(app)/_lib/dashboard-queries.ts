@@ -27,7 +27,7 @@ import {
   accountMembers,
   user,
 } from "@/db/schema";
-import { eq, and, or, asc, gte, lte, sql, sum, inArray, isNotNull, isNull } from "drizzle-orm";
+import { eq, and, or, not, asc, gte, lte, sql, sum, inArray, isNotNull, isNull } from "drizzle-orm";
 import { activeMembership, visibleTransactions } from "@/lib/account-access";
 import { getPaySchedule, paydaysBetween, type PaySchedule } from "@/lib/pay-schedule";
 import {
@@ -334,10 +334,23 @@ interface SpikeRow {
   createdAt: string;
 }
 
+/**
+ * Does this pot carry an itemized plan? That is what tells a budget you spend
+ * against from a goal you save toward, so it decides a dated pot's section the
+ * same way `potPhase` does on the client — the two must agree or the Pots page
+ * and the dashboard will file the same pot differently.
+ */
+const hasBudgetLines = (userId: string) => sql`EXISTS (
+  SELECT 1 FROM pot_budget_lines l
+  WHERE l.pot_id = ${transactionGroups.id} AND l.user_id = ${userId} AND l.parent_id IS NULL
+)`;
+
 async function loadSpikeRowsBetween(
   userId: string,
   fromIso: string,
-  toIso: string
+  toIso: string,
+  /** Leave out pots with an itemized plan: those are budgets, not spikes. */
+  opts: { excludeItemized?: boolean } = {}
 ): Promise<SpikeRow[]> {
   const rows = await db
     .select({
@@ -359,7 +372,8 @@ async function loadSpikeRowsBetween(
         isNotNull(transactionGroups.targetAmount),
         isNotNull(transactionGroups.targetDate),
         gte(transactionGroups.targetDate, fromIso),
-        lte(transactionGroups.targetDate, toIso)
+        lte(transactionGroups.targetDate, toIso),
+        ...(opts.excludeItemized ? [not(hasBudgetLines(userId))] : [])
       )
     )
     .orderBy(transactionGroups.targetDate);
@@ -548,7 +562,7 @@ export async function getSavingTowardSpikes(
   const endIso = toIsoDate(horizon);
 
   const [rows, schedule] = await Promise.all([
-    loadSpikeRowsBetween(userId, startIso, endIso),
+    loadSpikeRowsBetween(userId, startIso, endIso, { excludeItemized: true }),
     getPaySchedule(userId),
   ]);
 
@@ -619,6 +633,9 @@ export async function getPotBudgets(
         or(
           isNull(transactionGroups.targetDate),
           and(lte(transactionGroups.targetDate, todayIso), gte(transactionGroups.targetDate, monthBefore(todayIso))),
+          // A dated plan with lines is still a budget: the date says when the
+          // trip is, not when the money has to be there.
+          hasBudgetLines(userId),
         ),
       ),
     );
