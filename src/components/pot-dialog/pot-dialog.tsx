@@ -198,7 +198,14 @@ function PotDialogBody({
     if (!draft || !validation?.ok) return;
     setSaveError(null);
     try {
-      await saveBudget.mutateAsync({ id: pot.id, ...toPayload(draft) });
+      const { targetDate, ...payload } = toPayload(draft);
+      // Leave the date out unless edited here: Settings may have saved a newer
+      // one since this draft was seeded, and the route keeps it when omitted.
+      await saveBudget.mutateAsync({
+        id: pot.id,
+        ...payload,
+        ...(draft.targetDate !== baseline?.targetDate ? { targetDate } : {}),
+      });
       stopEditing();
       onSaved?.();
     } catch (e) {

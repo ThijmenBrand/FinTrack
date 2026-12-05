@@ -1426,7 +1426,6 @@ export const nl: Record<MessageKey, string> = {
   "dashboard.potBudgets.count.other": "{count} potjes waaruit je uitgeeft",
   "dashboard.potBudgets.over.one": "{count} potje boven budget",
   "dashboard.potBudgets.over.other": "{count} potjes boven budget",
-  "dashboard.potBudgets.since": "sinds {date}",
   "dashboard.potBudgets.worstLine": "{line} zit {amount} boven budget",
   "pots.detail.fundedAfter": "gespaard {amount}",
   "pots.sectionBudgets": "Budgetten",

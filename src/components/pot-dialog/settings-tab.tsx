@@ -45,7 +45,7 @@ export function SettingsTab({
   deleting,
   onSaved,
 }: SettingsTabProps) {
-  const { t } = useI18n();
+  const { t, formatCurrency: fc } = useI18n();
   const updatePot = useUpdatePot();
   const [name, setName] = useState(pot.name);
   const [categoryId, setCategoryId] = useState<string | null>(pot.categoryId);
@@ -70,9 +70,16 @@ export function SettingsTab({
   // total is broken into lines it is a plan you spend down, and the date only
   // says when. See potPhase — the hint has to tell the user which one they have.
   const savingToward = pot.targetAmount != null && pot.lineCount === 0;
+  // Clearing the date resets what was set aside (PUT /api/pots), as it does
+  // from the budget editor — so say so, and ask before saving.
+  const resetNotice =
+    storedDate && !targetDate && pot.fundedAmount > 0
+      ? t("pots.budget.dateClearedHint", { amount: fc(pot.fundedAmount) })
+      : null;
 
   const save = async () => {
     if (!trimmed || !dirty) return;
+    if (resetNotice && !window.confirm(resetNotice)) return;
     setError(false);
     try {
       await updatePot.mutateAsync({
@@ -136,7 +143,7 @@ export function SettingsTab({
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            {t(savingToward ? "pots.settings.dateHintSaving" : "pots.settings.dateHint")}
+            {resetNotice ?? t(savingToward ? "pots.settings.dateHintSaving" : "pots.settings.dateHint")}
           </p>
         </div>
         <div className="flex items-center justify-end gap-3">

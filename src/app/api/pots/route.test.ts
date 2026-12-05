@@ -316,6 +316,12 @@ describe("POST /api/pots", () => {
     expect(await potRow(id)).toMatchObject({ target_amount: null, target_date: "2026-07-01" });
   });
 
+  // The create dialog always sends its (empty) lines.
+  it("takes a date with no amount from the create dialog too", async () => {
+    const res = await create({ name: "Trip", targetDate: "2026-07-01", lines: [] });
+    expect(res.status).toBe(201);
+  });
+
   it("saves the pot and its lines together", async () => {
     const res = await create({
       name: "Vacation",

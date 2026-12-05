@@ -54,7 +54,7 @@ function PotsPageInner() {
     for (const p of pots) {
       if (p.archivedAt) {
         archived.push(p);
-      } else if (p.targetAmount != null && p.targetDate && p.targetDate < cutoffIso) {
+      } else if (p.targetAmount != null && p.lineCount === 0 && p.targetDate && p.targetDate < cutoffIso) {
         pastSpikes.push(p);
       } else if (potPhase(p, todayIso) === "saving") {
         activeSpikes.push(p);

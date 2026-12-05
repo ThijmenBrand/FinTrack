@@ -31,7 +31,8 @@ export function PotBudgetsList({ pots }: { pots: DashboardPotBudget[] }) {
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{pot.name}</span>
                 {pot.targetDate && (
                   <span className="shrink-0 text-xs text-muted-foreground">
-                    {t("dashboard.potBudgets.since", { date: formatDate(pot.targetDate) })}
+                    {/* An itemized plan can be dated ahead, so no "since". */}
+                    {formatDate(pot.targetDate)}
                   </span>
                 )}
               </div>

@@ -114,7 +114,9 @@ export async function POST(request: NextRequest) {
     if (lines !== undefined) {
       const result = validatePotBudget(
         { total: targetAmount != null ? toAmount(targetAmount) : null, lines },
-        { hasTargetDate: !!targetDate },
+        // A new pot may have a date and no total (see validateTarget); the
+        // date-needs-total check only guards clearing a total on edit.
+        { hasTargetDate: false },
       );
       if (!result.ok) return apiError(result.error, 400, undefined, { code: result.error });
       // A pot that doesn't exist yet has no categories of its own to collect.

@@ -34,7 +34,8 @@ import type { Transaction, Category, Pot, PotRangeTotal, TransactionTag } from "
 import { useI18n } from "@/lib/i18n/client";
 import { useIsCategorizing } from "@/hooks/use-transactions";
 import { useLongPress } from "@/hooks/use-long-press";
-import { cn } from "@/lib/utils";
+import { cn, toIsoDate } from "@/lib/utils";
+import { potPhase } from "@/lib/pot-budget";
 import { UserAvatar } from "@/components/user-avatar";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { Amount } from "./transaction-amount";
@@ -564,6 +565,12 @@ export function PotRow({
       })
     : null;
 
+  // Funding progress only while a bare total is being saved toward; an
+  // itemized plan (or one whose day has come) is being spent, and its
+  // fundedAmount says nothing about that. Otherwise the date stands alone.
+  const saving = potPhase(pot, toIsoDate(new Date())) === "saving";
+  const dateOnly = !saving && pot.targetDate ? formatDayMonth(pot.targetDate) : null;
+
   if (layout === "card") {
     return (
       <div className="flex items-center gap-3 px-4 py-3 bg-muted/40 border-t-2">
@@ -576,7 +583,8 @@ export function PotRow({
             {plural(count, "common.transactions.one", "common.transactions.other")}
             {partialLabel && ` · ${t("tx.row.inRangeSuffix")}`}
           </p>
-          {pot.targetAmount != null && pot.targetDate && (
+          {dateOnly && <p className="text-[10px] text-muted-foreground">{dateOnly}</p>}
+          {saving && pot.targetAmount != null && pot.targetDate && (
             <div className="mt-1 space-y-1">
               <p className="text-[10px] text-muted-foreground flex items-center gap-1">
                 <Target className="h-2.5 w-2.5" />
@@ -673,7 +681,8 @@ export function PotRow({
           {/* Funding progress is a savings-target thing; a budget total with no
               date isn't being saved toward. The bar carries its own figures so
               it reads as a measure, not a stray rule under the name. */}
-          {pot.targetAmount != null && pot.targetDate && (
+          {dateOnly && <div className="text-xs text-muted-foreground">{dateOnly}</div>}
+          {saving && pot.targetAmount != null && pot.targetDate && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               {pot.targetAmount > 0 && (
                 <span className="h-1 w-20 shrink-0 overflow-hidden rounded-full bg-muted-foreground/20">

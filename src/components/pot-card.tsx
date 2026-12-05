@@ -13,8 +13,8 @@ import { PlainAmount } from "@/components/plain-amount";
 import type { Pot } from "@/types/api";
 
 function dayLabel(i18n: I18n, targetDate: string): string {
-  const target = new Date(targetDate);
-  target.setHours(0, 0, 0, 0);
+  // Date-only strings parse as UTC; read it as a local day instead.
+  const target = new Date(`${targetDate}T00:00:00`);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.round((target.getTime() - today.getTime()) / 86400000);

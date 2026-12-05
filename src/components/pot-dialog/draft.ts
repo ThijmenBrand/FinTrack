@@ -120,8 +120,12 @@ export function toPayload(d: PotBudgetDraft): PotBudgetPayload {
   };
 }
 
-export function validateDraft(d: PotBudgetDraft): PotBudgetValidation {
-  return validatePotBudget(toPayload(d), { hasTargetDate: !!d.targetDate });
+/** `hasTargetDate: false` when creating: a new pot may have a date and no total. */
+export function validateDraft(
+  d: PotBudgetDraft,
+  hasTargetDate: boolean = !!d.targetDate,
+): PotBudgetValidation {
+  return validatePotBudget(toPayload(d), { hasTargetDate });
 }
 
 /** Whether saving `d` would change anything about what was loaded. */

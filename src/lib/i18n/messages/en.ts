@@ -1447,7 +1447,6 @@ export const en = {
   "dashboard.potBudgets.count.other": "{count} pots being spent",
   "dashboard.potBudgets.over.one": "{count} pot over budget",
   "dashboard.potBudgets.over.other": "{count} pots over budget",
-  "dashboard.potBudgets.since": "since {date}",
   "dashboard.potBudgets.worstLine": "{line} is {amount} over",
   "pots.detail.fundedAfter": "funded {amount}",
   "pots.sectionBudgets": "Budgets",

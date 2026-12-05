@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/api-errors";
 import { db } from "@/db";
 import { transactions, recurringTransactions } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { requireAccountAccess } from "@/lib/account-access";
 import { setRecurringLink } from "@/lib/recurring-link";
@@ -97,8 +97,10 @@ export async function PUT(request: NextRequest) {
       plan && plan.categoryId && !tx.categoryId && !tx.isSplitParent
         ? { categoryId: plan.categoryId, planId: plan.id }
         : null;
-    if (inherited) {
-      await db
+    // Best effort: the link (and any rule it taught) is already committed, so
+    // a failed fill must not turn into a 500 that drops the undo info below.
+    if (inherited) try {
+      const result = await db
         .update(transactions)
         .set({
           categoryId: inherited.categoryId,
@@ -109,9 +111,17 @@ export async function PUT(request: NextRequest) {
           categoryLabel: null,
           modifiedBy: userId,
         })
-        .where(and(eq(transactions.id, transactionId), eq(transactions.userId, ownerId)));
+        .where(
+          and(
+            eq(transactions.id, transactionId),
+            eq(transactions.userId, ownerId),
+            // Recheck at write time: a category set (or a split) since the read wins.
+            isNull(transactions.categoryId),
+            eq(transactions.isSplitParent, false),
+          ),
+        );
 
-      logDataEvent({
+      if (result.rowsAffected > 0) logDataEvent({
         userId,
         action: "transaction_categorize",
         targetId: transactionId,
@@ -124,6 +134,8 @@ export async function PUT(request: NextRequest) {
           ...(ownerId !== userId ? { accountOwnerId: ownerId } : {}),
         },
       });
+    } catch (err) {
+      console.error("Inheriting the plan's category failed:", err);
     }
 
     return NextResponse.json({ success: true, learnedPattern, alsoLinkedIds });
