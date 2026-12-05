@@ -1459,6 +1459,8 @@ export const en = {
   "pots.dialog.discard": "Discard",
   "pots.hero.archived": "Archived",
   "pots.hero.spending": "Spending against the budget",
+  "pots.hero.spendingFor": "Spending against the budget for {date}",
+  "pots.budget.happensOn": "On {date}",
   "pots.hero.spendingSince": "Spending against the budget since {date}",
   "pots.hero.spentOverTime": "Spent over time",
   "pots.budget.emptyTitle": "No budget yet",

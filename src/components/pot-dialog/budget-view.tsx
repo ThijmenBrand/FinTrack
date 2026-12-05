@@ -54,7 +54,14 @@ export function BudgetView({
           <p className="text-sm font-medium">{t("pots.budget.totalPlanned", { amount: fc(budget.total) })}</p>
           <p className="text-xs text-muted-foreground">
             {targetDate
-              ? t(targetDate > toIsoDate(new Date()) ? "pots.budget.savingBy" : "pots.budget.spendingSince", {
+              ? t(
+                  targetDate <= toIsoDate(new Date())
+                    ? "pots.budget.spendingSince"
+                    : // Lines make it a plan you spend down (potPhase): the date only says when.
+                      budget.lines.length > 0
+                      ? "pots.budget.happensOn"
+                      : "pots.budget.savingBy",
+                  {
                   date: formatDate(targetDate),
                 })
               : t("pots.budget.noDate")}

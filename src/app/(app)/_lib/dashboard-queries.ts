@@ -27,7 +27,7 @@ import {
   accountMembers,
   user,
 } from "@/db/schema";
-import { eq, and, or, not, asc, gte, lte, sql, sum, inArray, isNotNull, isNull } from "drizzle-orm";
+import { eq, and, or, not, asc, gt, gte, lte, sql, sum, inArray, isNotNull, isNull } from "drizzle-orm";
 import { activeMembership, visibleTransactions } from "@/lib/account-access";
 import { getPaySchedule, paydaysBetween, type PaySchedule } from "@/lib/pay-schedule";
 import {
@@ -635,9 +635,10 @@ export async function getPotBudgets(
         or(
           isNull(transactionGroups.targetDate),
           and(lte(transactionGroups.targetDate, todayIso), gte(transactionGroups.targetDate, monthBefore(todayIso))),
-          // A dated plan with lines is still a budget: the date says when the
-          // trip is, not when the money has to be there.
-          hasBudgetLines(userId),
+          // A dated plan with lines is still a budget before its date: the
+          // date says when the trip is, not when the money has to be there.
+          // After it, it drops out a month on like any other dated pot.
+          and(hasBudgetLines(userId), gt(transactionGroups.targetDate, todayIso)),
         ),
       ),
     );
@@ -667,8 +668,9 @@ export async function getPotBudgets(
  * Pots dated inside [monthStart, monthEnd] and what each has promised but not
  * yet spent — the part of the month the budget plan can't see, since it
  * already counts what pots spend (see mergeCategorySpend). A pot saving toward
- * a bare total owes its unfunded remainder, a pot being spent its unspent
- * plan, and a pot with only a date owes nothing but is still listed: it is a
+ * a bare total owes what is neither set aside nor already spent (spending
+ * usually draws on the funding, so the larger of the two, not their sum), a
+ * pot being spent its unspent plan, and a pot with only a date owes nothing but is still listed: it is a
  * thing that month. Floored at 0, so an overfunded or overspent pot can't
  * cancel another's number. Archived pots are done.
  */
@@ -705,8 +707,8 @@ export async function getMonthCommitments(
     targetDate: r.targetDate!,
     phase: potPhase({ ...r, lineCount: Number(r.itemized) ? 1 : 0 }, todayIso),
   }));
-  const spending = pots.filter((p) => p.phase === "spending");
-  const views = spending.length ? await loadPotBudgetViews(db, userId, spending) : new Map();
+  const withTotal = pots.filter((p) => p.targetAmount != null);
+  const views = withTotal.length ? await loadPotBudgetViews(db, userId, withTotal) : new Map();
 
   return pots.map((p) => ({
     id: p.id,
@@ -720,7 +722,9 @@ export async function getMonthCommitments(
         : Math.max(
             0,
             p.targetAmount -
-              (p.phase === "saving" ? (p.fundedAmount ?? 0) : (views.get(p.id)?.spent ?? 0)),
+              (p.phase === "saving"
+                ? Math.max(p.fundedAmount ?? 0, views.get(p.id)?.spent ?? 0)
+                : (views.get(p.id)?.spent ?? 0)),
           ),
   }));
 }

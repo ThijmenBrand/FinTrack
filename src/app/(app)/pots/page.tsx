@@ -76,10 +76,14 @@ function PotsPageInner() {
     budgeted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     // Soonest first for the ones that happen on a day, then the rest
     // newest-first: a dated pot is something you are counting down to.
+    // A date that has passed is nothing to count down to: it sorts with the rest.
+    const upcoming = (p: Pot) => (p.targetDate && p.targetDate >= todayIso ? p.targetDate : null);
     plain.sort((a, b) => {
-      if (a.targetDate && b.targetDate) return a.targetDate.localeCompare(b.targetDate);
-      if (a.targetDate) return -1;
-      if (b.targetDate) return 1;
+      const da = upcoming(a);
+      const db = upcoming(b);
+      if (da && db) return da.localeCompare(db);
+      if (da) return -1;
+      if (db) return 1;
       return b.createdAt.localeCompare(a.createdAt);
     });
     archived.sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? ""));

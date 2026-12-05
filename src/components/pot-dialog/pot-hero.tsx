@@ -56,7 +56,10 @@ export function PotHero({ data, phase, todayIso, onAllocate }: PotHeroProps) {
       })
     : phase !== "none" && pot.targetAmount != null
       ? pot.targetDate
-        ? t("pots.hero.spendingSince", { date: formatDate(pot.targetDate) })
+        ? // An itemized plan is spent before its date too: "since" only once it has come.
+          t(pot.targetDate <= todayIso ? "pots.hero.spendingSince" : "pots.hero.spendingFor", {
+            date: formatDate(pot.targetDate),
+          })
         : t("pots.hero.spending")
       : plural(transactions.length, "pots.detail.plainDescription.one", "pots.detail.plainDescription.other", {
           net: fc(pot.netAmount),

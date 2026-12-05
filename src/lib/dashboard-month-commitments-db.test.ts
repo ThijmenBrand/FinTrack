@@ -64,6 +64,18 @@ describe("getMonthCommitments", () => {
     expect(byId.over).toMatchObject({ phase: "saving", committed: 0 });
   });
 
+  // Spending already sits in the budget, and usually draws on the funding:
+  // count neither twice.
+  it("doesn't count what a saving pot already spent on top of the budget", async () => {
+    await pot("deposit", { funded: 200 });
+    await testDb.client.execute({
+      sql: `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, category_id, group_id, created_at)
+            VALUES ('t0', ?, 'acc', ?, 'deposit', -300, 'expense', 'c-ski', 'deposit', ?)`,
+      args: [ME, TODAY, NOW],
+    });
+    expect(await commitments()).toMatchObject([{ id: "deposit", phase: "saving", committed: 700 }]);
+  });
+
   it("owes an itemized plan's unspent part, whatever its funding says", async () => {
     await pot("trip", { funded: 1000 });
     await db.transaction((tx) =>

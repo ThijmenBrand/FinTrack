@@ -1438,6 +1438,8 @@ export const nl: Record<MessageKey, string> = {
   "pots.dialog.discard": "Weggooien",
   "pots.hero.archived": "Gearchiveerd",
   "pots.hero.spending": "Uitgaven tegen het budget",
+  "pots.hero.spendingFor": "Uitgaven tegen het budget voor {date}",
+  "pots.budget.happensOn": "Op {date}",
   "pots.hero.spendingSince": "Uitgaven tegen het budget sinds {date}",
   "pots.hero.spentOverTime": "Uitgegeven in de tijd",
   "pots.budget.emptyTitle": "Nog geen budget",
