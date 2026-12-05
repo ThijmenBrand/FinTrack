@@ -50,6 +50,14 @@ const planRule = async () =>
     )
   ).rows[0];
 
+const categoryOf = async (id: string) =>
+  (
+    await testDb.client.execute({
+      sql: "SELECT category_id AS c, category_source AS s FROM transactions WHERE id = ?",
+      args: [id],
+    })
+  ).rows[0];
+
 const linkOf = async (id: string) =>
   (
     await testDb.client.execute({
@@ -98,6 +106,11 @@ beforeEach(async () => {
     sql: `INSERT INTO recurring_transactions (id, user_id, account_id, description, amount, type, frequency, day_of_month, start_date, created_at)
           VALUES ('hbo', ?, 'acc', 'Streaming', -4.5, 'expense', 'monthly', 1, '2026-01-01', ?)`,
     args: [ME, now],
+  });
+  await testDb.client.execute({
+    sql: `INSERT INTO categories (id, user_id, name, kind, created_at) VALUES
+            ('cat-subs', ?, 'Subscriptions', 'expense', ?), ('cat-fun', ?, 'Fun', 'expense', ?)`,
+    args: [ME, now, ME, now],
   });
 });
 
@@ -190,6 +203,84 @@ describe("PUT /api/transactions/recurring — learning", () => {
     });
     expect(excluded.rows[0].e).toBeNull();
     expect(await linkOf(row)).toBe("hbo");
+  });
+});
+
+// A plan knows its category; linking a row to it by hand used to leave the row
+// uncategorized, so the transaction said "Categorize" while sitting under a
+// plan that already had one. The categorize endpoint has always refused a link
+// whose plan disagrees with the category being set — this is the other door.
+describe("PUT /api/transactions/recurring — the plan's category", () => {
+  const withCategory = () =>
+    testDb.client.execute("UPDATE recurring_transactions SET category_id = 'cat-subs' WHERE id = 'hbo'");
+
+  it("gives an uncategorized row the plan's category, as the user's own", async () => {
+    await withCategory();
+    const row = await tx("HBO Max", -4.5);
+
+    expect((await link(row, "hbo")).status).toBe(200);
+
+    // "manual", not "rule": the link was the user's act, so Recalculate All
+    // must not wipe what it implied.
+    expect(await categoryOf(row)).toMatchObject({ c: "cat-subs", s: "manual" });
+  });
+
+  it("leaves a category the user already chose", async () => {
+    await withCategory();
+    const row = await tx("HBO Max", -4.5);
+    await testDb.client.execute(
+      "UPDATE transactions SET category_id = 'cat-fun', category_source = 'manual' WHERE id = '" + row + "'",
+    );
+
+    await link(row, "hbo");
+
+    expect(await categoryOf(row)).toMatchObject({ c: "cat-fun" });
+  });
+
+  it("leaves the row alone when the plan has no category of its own", async () => {
+    const row = await tx("HBO Max", -4.5);
+
+    await link(row, "hbo");
+
+    expect(await categoryOf(row)).toMatchObject({ c: null, s: null });
+  });
+
+  it("takes no category away on an unlink", async () => {
+    await withCategory();
+    const row = await tx("HBO Max", -4.5);
+    await link(row, "hbo");
+
+    await link(row, null);
+
+    expect(await linkOf(row)).toBeNull();
+    expect(await categoryOf(row)).toMatchObject({ c: "cat-subs" });
+  });
+
+  it("skips a split parent — its slices carry the categories", async () => {
+    await withCategory();
+    const row = await tx("HBO Max", -4.5);
+    await testDb.client.execute(
+      "UPDATE transactions SET is_split_parent = 1 WHERE id = '" + row + "'",
+    );
+
+    await link(row, "hbo");
+
+    expect(await linkOf(row)).toBe("hbo");
+    expect(await categoryOf(row)).toMatchObject({ c: null });
+  });
+
+  // undo-learned-rule unlinks these again and never touches categories, so a
+  // category filled here would outlive the link that explained it.
+  it("leaves the rows the learned rule linked alongside it uncategorized", async () => {
+    await withCategory();
+    const byHand = await tx("HBO Max", -4.5, "acc", "2026-03-01");
+    const alsoLinked = await tx("HBO Max", -3.99, "acc", "2026-01-01");
+
+    const res = await link(byHand, "hbo");
+    expect(await res.json()).toMatchObject({ alsoLinkedIds: [alsoLinked] });
+
+    expect(await categoryOf(byHand)).toMatchObject({ c: "cat-subs" });
+    expect(await categoryOf(alsoLinked)).toMatchObject({ c: null });
   });
 });
 
