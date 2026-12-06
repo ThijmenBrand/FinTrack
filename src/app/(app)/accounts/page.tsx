@@ -65,6 +65,7 @@ import {
   Users,
   RefreshCw,
   TriangleAlert,
+  Upload,
 } from "lucide-react";
 import Link from "next/link";
 import { useBankSyncStatus, syncedAgo, BANK_SYNC_KEY, type BankLinkView } from "@/hooks/use-bank-sync";
@@ -84,6 +85,8 @@ import type { MessageKey } from "@/lib/i18n/translate";
 import { BankLogo } from "@/components/bank-logo";
 import { AvatarStack } from "@/components/user-avatar";
 import { AccountBalanceDialog } from "@/components/account-balance-dialog";
+import { CsvUploadDialog } from "@/components/csv-upload-dialog";
+import { BalanceHistoryCard } from "./_components/balance-history-card";
 import {
   DeleteAccountDialog,
   LeaveAccountDialog,
@@ -146,8 +149,11 @@ function SortableAccountCard({
   onOpen,
   bankLink,
   onSyncNow,
+  onImport,
 }: {
   account: Account;
+  /** Opens the CSV import with this account preselected. */
+  onImport: (account: Account) => void;
   /** Set when a bank feeds this account (owner only). */
   bankLink?: BankLinkView;
   onSyncNow: (link: BankLinkView) => void;
@@ -189,6 +195,11 @@ function SortableAccountCard({
     ? account.currentValue - account.transactionTotal
     : null;
   const showGain = investment && gain !== null && account.transactionTotal > 0;
+  // Importing needs write access, and a valuation account has no bank export
+  // to import. Bank-fed accounts keep it in the menu (backfilling history
+  // older than the feed) but don't get the footer button.
+  const canImport = !investment && account.role !== "viewer";
+  const showImportButton = canImport && !bankLink;
 
   return (
     <div
@@ -267,6 +278,12 @@ function SortableAccountCard({
                 <DropdownMenuItem onClick={() => onEdit(account)}>
                   <Pencil className="h-4 w-4" />
                   {t("accounts.editAccount")}
+                </DropdownMenuItem>
+              )}
+              {canImport && (
+                <DropdownMenuItem onClick={() => onImport(account)}>
+                  <Upload className="h-4 w-4" />
+                  {t("accounts.importCsv")}
                 </DropdownMenuItem>
               )}
               {bankLink && (
@@ -421,11 +438,28 @@ function SortableAccountCard({
               {t("accounts.default")}
             </span>
           )}
+          {showImportButton && (
+            // The card itself opens the history dialog, so this stops the
+            // click and the keypress from reaching it.
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onImport(account);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              aria-label={t("accounts.importCsvFor", { name: account.name })}
+              className="ml-auto inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <Upload className="h-2.5 w-2.5" />
+              {t("accounts.importCsv")}
+            </button>
+          )}
           {/* Two sides of the same fact: shared WITH you (the owner's face plus
               what you're allowed to do) or shared BY you (everyone you
               invited). The names live in the tooltip. */}
           {account.ownerName ? (
-            <span className="ml-auto flex items-center gap-1.5">
+            <span className={`flex items-center gap-1.5 ${showImportButton ? "" : "ml-auto"}`}>
               <span className="text-[11px] font-medium text-muted-foreground">
                 {t(
                   account.role === "editor"
@@ -441,7 +475,7 @@ function SortableAccountCard({
             </span>
           ) : (
             account.sharedWithUsers.length > 0 && (
-              <span className="ml-auto flex items-center">
+              <span className={`flex items-center ${showImportButton ? "" : "ml-auto"}`}>
                 <AvatarStack
                   className="h-6 w-6 text-[11px]"
                   people={account.sharedWithUsers.map((m) => ({
@@ -513,6 +547,7 @@ function AccountsPageInner() {
   const [deleteTarget, setDeleteTarget] = useState<Account | null>(null);
   const [leaveTarget, setLeaveTarget] = useState<Account | null>(null);
   const [shareTarget, setShareTarget] = useState<Account | null>(null);
+  const [importAccount, setImportAccount] = useState<Account | null>(null);
 
   // Form state
   const [name, setName] = useState("");
@@ -885,6 +920,11 @@ function AccountsPageInner() {
         </div>
       </div>
 
+      {/* Above the cards rather than after them: with six or seven accounts
+          the bottom of the grid is a scroll away, and the chart is the
+          overview the cards are the detail of. */}
+      {!loading && !accountsFailed && accounts.length > 0 && <BalanceHistoryCard />}
+
       {/* Account Cards */}
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -953,12 +993,23 @@ function AccountsPageInner() {
                   onOpen={setDetailAccount}
                   bankLink={linkByAccount.get(account.id)}
                   onSyncNow={syncNow}
+                  onImport={setImportAccount}
                 />
               ))}
             </div>
           </SortableContext>
         </DndContext>
       )}
+
+      {/* Keyed on the account so each open starts fresh with that account
+          preselected instead of carrying the last import's state. */}
+      <CsvUploadDialog
+        key={importAccount?.id ?? "none"}
+        open={importAccount !== null}
+        onOpenChange={(open) => !open && setImportAccount(null)}
+        accounts={accounts.filter((a) => !isInvestmentAccount(a) && a.role !== "viewer")}
+        initialAccountId={importAccount?.id}
+      />
 
       <AccountBalanceDialog
         account={detailAccount}

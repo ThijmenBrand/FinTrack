@@ -30,6 +30,7 @@ import { getFinancialMonthRange, getPeriodProgress } from "@/lib/financial-month
 import { toIsoDate } from "@/lib/utils";
 import { effectiveExpenseAmount, potSpentAmount } from "@/lib/reimbursement-sql";
 import { excludeSplitParents } from "@/lib/split-sql";
+import { budgetStatus } from "@/lib/budget-status";
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -585,11 +586,7 @@ export const loadBudgetOverview = cache(async (
       return {
         ...line,
         percentage: Math.round(pct),
-        status: (pct >= 100
-          ? "exceeded"
-          : pct >= 80
-            ? "warning"
-            : "ok") as "ok" | "warning" | "exceeded",
+        status: budgetStatus(line.spent, line.limit),
       };
     })
     .sort((a, b) => b.percentage - a.percentage);

@@ -8,6 +8,7 @@ import { effectiveExpenseAmount, potSpentAmount } from "@/lib/reimbursement-sql"
 import { excludeSplitParents } from "@/lib/split-sql";
 import { accountScopeFilter, resolveBudgetPlan } from "@/lib/budget-plan";
 import { getI18n } from "@/lib/i18n/server";
+import { budgetStatus } from "@/lib/budget-status";
 
 export async function GET(request: NextRequest) {
   return withUser(async (userId) => {
@@ -188,10 +189,8 @@ export async function GET(request: NextRequest) {
         spent: Math.round(row.spent * 100) / 100,
         transactionCount: row.transactionCount,
         percentage,
-        status: (percentage >= 100 ? "exceeded" : percentage >= 80 ? "warning" : "ok") as
-          | "ok"
-          | "warning"
-          | "exceeded",
+        // No budget this month means nothing to be over, as before.
+        status: currentBudgetAmount > 0 ? budgetStatus(row.spent, currentBudgetAmount) : ("ok" as const),
         isCurrent: row.month === currentMonth,
       };
     });

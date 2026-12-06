@@ -24,8 +24,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <ViewTransitions />
       <Sidebar />
       <MobileTopBar />
-      {/* min-w-0: without it a too-wide child widens main instead of being clipped. */}
-      <main className="min-w-0 flex-1 overflow-y-auto bg-background">
+      {/* min-w-0: without it a too-wide child widens main instead of being clipped.
+          relative: makes main the containing block for absolute descendants
+          with no positioned ancestor of their own (sr-only labels, mostly).
+          Without it they're placed against the page, escape main's scroll
+          clip, and the long ones stretch the document into a second scroll. */}
+      <main className="relative min-w-0 flex-1 overflow-y-auto bg-background">
         {/* Mobile clears the status bar on top and the tab bar below; the
             installed PWA draws edge to edge, so both insets matter there. */}
         <div className="mx-auto max-w-7xl px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:p-6 md:pb-6 lg:p-8">

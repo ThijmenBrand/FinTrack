@@ -19,6 +19,7 @@ import {
 import { getI18n } from "@/lib/i18n/server";
 import { isCashAccount, sumCashBalances } from "@/lib/account-kinds";
 import type { MessageKey } from "@/lib/i18n/translate";
+import { accountLineColor } from "@/lib/account-colors";
 
 const TYPE_LABEL_KEYS: Record<string, MessageKey> = {
   checking: "accounts.type.checking",
@@ -28,15 +29,6 @@ const TYPE_LABEL_KEYS: Record<string, MessageKey> = {
   investment: "accounts.type.investment",
   other: "accounts.type.other",
 };
-
-const LINE_COLORS = [
-  "#3b82f6",
-  "#10b981",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-];
 
 export async function AccountsCard({ userId }: { userId: string }) {
   const [allBalances, series, { t, plural, formatCurrency }] = await Promise.all([
@@ -50,10 +42,7 @@ export async function AccountsCard({ userId }: { userId: string }) {
   const accountBalances = allBalances.filter(isCashAccount);
   const totalBalance = sumCashBalances(allBalances);
   const colorFor = (id: string) =>
-    LINE_COLORS[
-      Math.max(0, accountBalances.findIndex((a) => a.id === id)) %
-        LINE_COLORS.length
-    ];
+    accountLineColor(accountBalances.findIndex((a) => a.id === id));
 
   return (
     <Card>

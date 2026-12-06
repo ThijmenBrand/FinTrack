@@ -134,7 +134,7 @@ function PotsPageInner() {
         <EmptyState onCreate={() => setCreateOpen(true)} />
       ) : (
         <div className="space-y-8">
-          <MonthRollup />
+          <MonthRollup onOpenPot={setActivePotId} />
           {activeSpikes.length > 0 && (
             <section className="space-y-3">
               <SectionHeader

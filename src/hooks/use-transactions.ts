@@ -283,6 +283,9 @@ export function useCategorizeTransaction() {
       qc.invalidateQueries({ queryKey: ["categories"] });
       qc.invalidateQueries({ queryKey: ["budgets"] });
       qc.invalidateQueries({ queryKey: ["insights"] });
+      // A pot row's category decides which pot budget line its spend lands
+      // on, so the pot views (details, month rollup) move with it.
+      qc.invalidateQueries({ queryKey: ["pots"] });
       if (payload.recurringTransactionId !== undefined) {
         qc.invalidateQueries({ queryKey: ["dashboard"] });
         qc.invalidateQueries({ queryKey: ["recurring"] });

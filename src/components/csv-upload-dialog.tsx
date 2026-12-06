@@ -52,6 +52,10 @@ interface CsvUploadDialogProps {
   onOpenChange: (open: boolean) => void;
   accounts: Account[];
   onUploadComplete?: () => void;
+  /** Preselects the target account (e.g. opened from that account's card).
+   *  An IBAN in the file still wins, with the "detected" note, so a CSV from
+   *  another account can't land here by accident. */
+  initialAccountId?: string;
 }
 
 type UploadStep =
@@ -67,10 +71,11 @@ export function CsvUploadDialog({
   onOpenChange,
   accounts,
   onUploadComplete,
+  initialAccountId = "",
 }: CsvUploadDialogProps) {
   const { t, plural } = useI18n();
   const [step, setStep] = useState<UploadStep>("select-file");
-  const [selectedAccountId, setSelectedAccountId] = useState("");
+  const [selectedAccountId, setSelectedAccountId] = useState(initialAccountId);
   // Set when the account was picked from the IBAN in the file, so the dialog
   // can say why; any manual pick clears it.
   const [accountDetected, setAccountDetected] = useState(false);
@@ -116,7 +121,7 @@ export function CsvUploadDialog({
 
   const reset = () => {
     setStep("select-file");
-    setSelectedAccountId("");
+    setSelectedAccountId(initialAccountId);
     setAccountDetected(false);
     setFile(null);
     setHeaders([]);

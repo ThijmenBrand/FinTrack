@@ -34,7 +34,7 @@ import { CategoryPicker, selectedSubCategory } from "@/components/category-picke
 import { useCategorizeTransaction, useIsCategorizing } from "@/hooks/use-transactions";
 import { useCategoryRules } from "@/hooks/use-categories";
 import { useSubCategories } from "@/hooks/use-budgets";
-import { useCreatePotCategory, usePotCategories } from "@/hooks/use-pots";
+import { useCreatePotCategory, useFileUnderPotLine, usePotCategories, usePotLines } from "@/hooks/use-pots";
 import type { Category, SubCategoryOption } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -132,6 +132,10 @@ export function CategorizePopover({
   const [selectedPotCategoryId, setSelectedPotCategoryId] = useState<string | null>(
     currentPotCategoryId ?? null
   );
+  // A budget line of the row's pot picked here and not saved yet. Saving
+  // turns it into the pot category that line collects (see useFileUnderPotLine).
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  const [lineError, setLineError] = useState<string | null>(null);
   const [createRule, setCreateRule] = useState(false);
   const [rulePattern, setRulePattern] = useState("");
   const [ruleMatchType, setRuleMatchType] = useState("contains");
@@ -154,6 +158,20 @@ export function CategorizePopover({
   // first under each, since inside a pot they're the answer being looked for.
   const { data: potCategories } = usePotCategories(pot?.id, { enabled: open });
   const createPotCategory = useCreatePotCategory();
+  const { data: potLines = [] } = usePotLines(pot?.id, { enabled: open });
+  const fileUnderLine = useFileUnderPotLine();
+  // The line the row counts toward as picked: a pending line pick, else the
+  // line collecting its pot category, else the one collecting its category —
+  // the same order the pot budget attributes spend in (lineForSpend).
+  const activeLineId =
+    selectedLineId ??
+    (selectedPotCategoryId
+      ? potLines.find((l) => l.potCategoryIds.includes(selectedPotCategoryId))?.id
+      : undefined) ??
+    (selectedCategoryId
+      ? potLines.find((l) => l.categoryIds.includes(selectedCategoryId))?.id
+      : undefined) ??
+    null;
   const budgetSubCategories = subCategories ?? fetchedSubCategories;
   const pickerSubCategories = useMemo<SubCategoryOption[] | undefined>(() => {
     if (!potCategories?.length) return budgetSubCategories;
@@ -245,6 +263,24 @@ export function CategorizePopover({
     );
   };
 
+  // Files the row under a budget line: the line's pot category first (made if
+  // need be), then the usual categorize with it. Stays open on an error so
+  // the message can say what to do.
+  const saveToLine = async (lineId: string, categoryId: string) => {
+    if (!pot) return;
+    setLineError(null);
+    try {
+      const potCategory = await fileUnderLine.mutateAsync({
+        potId: pot.id,
+        lineId,
+        parentCategoryId: categoryId,
+      });
+      handleSave(categoryId, null, undefined, potCategory.id);
+    } catch (err) {
+      setLineError(err instanceof Error ? err.message : t("common.somethingWentWrong"));
+    }
+  };
+
   const handleOpenChange = (next: boolean) => {
     // Every opening starts from the row as it is now: a pick left over
     // from a cancelled edit, or from before a refetch, would otherwise be
@@ -254,6 +290,8 @@ export function CategorizePopover({
       setSelectedSubLineId(currentSubLineId ?? null);
       setSelectedPlanId(undefined);
       setSelectedPotCategoryId(currentPotCategoryId ?? null);
+      setSelectedLineId(null);
+      setLineError(null);
     }
     setOpen(next);
   };
@@ -329,6 +367,58 @@ export function CategorizePopover({
       </span>
       <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60 transition-transform group-hover/rule-link:-translate-y-px group-hover/rule-link:translate-x-px" />
     </Link>
+  );
+
+  // The pot's budget lines as one-tap targets. A line has no category of its
+  // own to pick, so it files the row under the selected category, narrowed to
+  // a pot category only this pot knows.
+  const linePicker = pot && potLines.length > 0 && (
+    <div className="space-y-1.5">
+      <p id={`pot-lines-${transactionId}`} className="flex items-center gap-1 text-xs font-medium">
+        <Package className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="truncate">{t("categorize.potLines.label", { pot: pot.name })}</span>
+      </p>
+      <div
+        role="radiogroup"
+        aria-labelledby={`pot-lines-${transactionId}`}
+        className="flex flex-wrap gap-1.5"
+      >
+        {potLines.map((line) => {
+          const checked = activeLineId === line.id;
+          return (
+            <button
+              key={line.id}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              disabled={!selectedCategoryId || fileUnderLine.isPending}
+              onClick={() => {
+                setLineError(null);
+                if (sheet) void saveToLine(line.id, selectedCategoryId);
+                else setSelectedLineId(line.id);
+              }}
+              className={cn(
+                "inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                checked
+                  ? "border-primary bg-primary/10 font-medium text-primary"
+                  : "hover:bg-accent",
+                sheet && "min-h-9 px-3 text-sm",
+              )}
+            >
+              {checked && <Check className="h-3 w-3 shrink-0" aria-hidden />}
+              <span className="truncate">
+                {line.parentName ? `${line.parentName} › ${line.name}` : line.name}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {!selectedCategoryId ? (
+        <p className="text-xs text-muted-foreground">{t("categorize.potLines.needCategory")}</p>
+      ) : lineError ? (
+        <p role="alert" className="text-xs text-destructive">{lineError}</p>
+      ) : null}
+    </div>
   );
 
   const ruleOptions = canCreateRule && (
@@ -417,6 +507,8 @@ export function CategorizePopover({
               rule has to be set up before it. */}
           {ruleOptions}
 
+          {linePicker}
+
           <CategoryPicker
             inline
             value={selectedCategoryId || null}
@@ -467,6 +559,8 @@ export function CategorizePopover({
                 setSelectedSubLineId(subLineId);
                 setSelectedPlanId(potCategoryId ? undefined : planId);
                 setSelectedPotCategoryId(potCategoryId);
+                // An explicit pot category is a line choice of its own.
+                if (potCategoryId) setSelectedLineId(null);
               }}
               categories={categories}
               subCategories={pickerSubCategories}
@@ -475,6 +569,8 @@ export function CategorizePopover({
             />
             {ruleLink}
           </div>
+
+          {linePicker}
 
           {ruleOptions}
 
@@ -489,12 +585,14 @@ export function CategorizePopover({
             <Button
               size="sm"
               onClick={() =>
-                handleSave(selectedCategoryId, selectedSubLineId, selectedPlanId, selectedPotCategoryId)
+                selectedLineId
+                  ? void saveToLine(selectedLineId, selectedCategoryId)
+                  : handleSave(selectedCategoryId, selectedSubLineId, selectedPlanId, selectedPotCategoryId)
               }
-              disabled={saving || !selectedCategoryId}
+              disabled={saving || fileUnderLine.isPending || !selectedCategoryId}
             >
-              {saving ? t("categorize.saving") : t("common.save")}
-              {!saving && <Check className="ml-1 h-3 w-3" />}
+              {saving || fileUnderLine.isPending ? t("categorize.saving") : t("common.save")}
+              {!saving && !fileUnderLine.isPending && <Check className="ml-1 h-3 w-3" />}
             </Button>
           </div>
         </div>

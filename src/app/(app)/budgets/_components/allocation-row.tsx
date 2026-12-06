@@ -15,6 +15,7 @@ import {
   TONE,
   type Tone,
 } from "./budget-row";
+import { isFullySpent } from "@/lib/budget-status";
 
 interface BudgetRowProps {
   name: string | null;
@@ -378,7 +379,9 @@ export function AllocationRow({
           ? t("budgets.row.overAmount", {
               amount: formatCurrency(alloc.spent - alloc.amount),
             })
-          : t("budgets.row.leftAmount", { amount: formatCurrency(alloc.remaining) })
+          : isFullySpent(alloc.spent, alloc.amount)
+            ? t("budgets.row.allSpent")
+            : t("budgets.row.leftAmount", { amount: formatCurrency(alloc.remaining) })
       }
       facts={
         <>

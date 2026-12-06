@@ -280,6 +280,16 @@ export interface PotCategory {
   name: string;
 }
 
+/** One pot budget line as the transaction line picker lists it. */
+export interface PotBudgetLineOption {
+  id: string;
+  name: string;
+  /** The top-level line a sub-line sits under; null for a top-level line. */
+  parentName: string | null;
+  categoryIds: string[];
+  potCategoryIds: string[];
+}
+
 export interface PotBudgetTree {
   total: number | null;
   lines: PotBudgetLineInput[];
@@ -335,14 +345,30 @@ export interface PotMonthCommitment {
   phase: "none" | "saving" | "spending";
   /** Unfunded remainder (saving), unspent plan (spending), 0 without a total. Never negative. */
   committed: number;
+  /** The pot's total (targetAmount); null when it has none. */
+  total: number | null;
+  /** Spend so far against the pot's budget (lifetime, net). */
+  spent: number;
+  /** Set aside so far (fundedAmount). */
+  funded: number;
 }
 
-/** The Pots page's month rollup: the budget plan plus what pots promised on top. */
+/** One financial month of pot commitments; dates are ISO, inclusive. */
+export interface PotsMonth {
+  from: string;
+  to: string;
+  pots: PotMonthCommitment[];
+}
+
+/**
+ * The Pots page's month view: pots by the financial month they're dated in,
+ * this month and the next few, next to the budget plan they come on top of.
+ */
 export interface PotsMonthRollup {
   startDay: number;
-  /** The main budget plan's total for the financial month. */
+  /** The main budget plan's monthly total. */
   planned: number;
-  pots: PotMonthCommitment[];
+  months: PotsMonth[];
 }
 
 /** A pot on the dashboard's "Pot budgets" card. */

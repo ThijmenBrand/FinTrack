@@ -4,6 +4,7 @@ import {
   getPreviousFinancialMonth,
   formatFinancialMonthLabel,
   getPeriodProgress,
+  upcomingFinancialMonths,
 } from "./financial-month";
 
 describe("getFinancialMonthRange", () => {
@@ -170,5 +171,23 @@ describe("getPeriodProgress", () => {
     });
     expect(p.totalDays).toBe(31);
     expect(p.daysLeft).toBe(2);
+  });
+});
+
+describe("upcomingFinancialMonths", () => {
+  it("starts at the current month and rolls over the year", () => {
+    expect(upcomingFinancialMonths(1, 3, new Date(2026, 11, 6))).toEqual([
+      { from: "2026-12-01", to: "2026-12-31" },
+      { from: "2027-01-01", to: "2027-01-31" },
+      { from: "2027-02-01", to: "2027-02-28" },
+    ]);
+  });
+
+  it("follows a custom start day, gap-free", () => {
+    // 6 Dec with start day 25 sits in the month that began 25 Nov.
+    expect(upcomingFinancialMonths(25, 2, new Date(2026, 11, 6))).toEqual([
+      { from: "2026-11-25", to: "2026-12-24" },
+      { from: "2026-12-25", to: "2027-01-24" },
+    ]);
   });
 });

@@ -15,6 +15,7 @@ import type {
   YearlyBudgetView,
   YearlyCategoryView,
 } from "@/types/api";
+import { budgetStatus } from "@/lib/budget-status";
 
 /** Money is stored as floats; the endpoint rounds its totals to cents. */
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -129,7 +130,7 @@ export function reprice(alloc: Allocation): Allocation {
     ...alloc,
     remaining: Math.max(0, alloc.amount - alloc.spent),
     percentage: Math.round(percentage * 10) / 10,
-    status: percentage >= 100 ? "exceeded" : percentage >= 80 ? "warning" : "ok",
+    status: budgetStatus(alloc.spent, alloc.amount),
   };
 }
 

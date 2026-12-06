@@ -92,3 +92,13 @@ export function formatFinancialMonthLabel(
   const toStr = local(to).toLocaleDateString(locale, fmt);
   return `${fromStr} – ${toStr}`;
 }
+
+/** The financial months starting with the current one, as ISO ranges. */
+export function upcomingFinancialMonths(startDay: number, count: number, now = new Date()) {
+  const first = getFinancialMonthRange(now, startDay);
+  const start = new Date(`${first.from}T00:00:00`);
+  return Array.from({ length: count }, (_, i) =>
+    // Any day inside month i resolves to that month's range.
+    getFinancialMonthRange(new Date(start.getFullYear(), start.getMonth() + i, start.getDate()), startDay),
+  );
+}

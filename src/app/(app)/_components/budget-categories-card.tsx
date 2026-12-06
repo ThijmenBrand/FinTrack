@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, PiggyBank } from "lucide-react";
+import { ArrowRight, Check, PiggyBank } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -14,6 +14,7 @@ import { CategoryIcon } from "@/components/category-icon";
 import { getFinancialMonthRange } from "@/lib/financial-month";
 import type { BudgetOverview } from "../_lib/dashboard-queries";
 import { useI18n } from "@/lib/i18n/client";
+import { isFullySpent } from "@/lib/budget-status";
 import type { MessageKey } from "@/lib/i18n/translate";
 
 const PERIOD_LABEL_KEYS: Record<string, MessageKey> = {
@@ -166,6 +167,9 @@ export function BudgetCategoriesCard({
                 ? "bg-amber-500"
                 : "bg-emerald-500";
             const left = item.limit - item.spent;
+            // Spent to the cent: the plan worked. Says so plainly instead of
+            // "€0.00 left", and never in red.
+            const fullySpent = !over && isFullySpent(item.spent, item.limit);
 
             const row = (
               <>
@@ -222,9 +226,16 @@ export function BudgetCategoriesCard({
                         : ""
                   }`}
                 >
-                  {over
-                    ? t("dashboard.budgetCard.overAmount", { amount: formatCurrency(-left) })
-                    : t("dashboard.budgetCard.leftAmount", { amount: formatCurrency(left) })}
+                  {over ? (
+                    t("dashboard.budgetCard.overAmount", { amount: formatCurrency(-left) })
+                  ) : fullySpent ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                      {t("dashboard.budgetCard.allSpent")}
+                    </span>
+                  ) : (
+                    t("dashboard.budgetCard.leftAmount", { amount: formatCurrency(left) })
+                  )}
                 </span>
                 <span className="col-start-3 row-start-2 text-right text-xs text-muted-foreground tabular-nums sm:col-start-4 sm:row-start-1">
                   {formatCurrency(item.spent)} / {formatCurrency(item.limit)}
