@@ -220,7 +220,9 @@ function ChangeLine({
 }) {
   const { t, formatCurrency } = useI18n();
   const total = totalPoints(series, hidden);
-  const change = total.length > 1 ? total[total.length - 1].value - total[0].value : 0;
+  // To the cent: summed floats leave dust that would print as "+€0.00".
+  const change =
+    total.length > 1 ? Math.round((total[total.length - 1].value - total[0].value) * 100) / 100 : 0;
   const Trend = change >= 0 ? TrendingUp : TrendingDown;
   return (
     <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">

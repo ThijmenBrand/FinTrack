@@ -242,10 +242,9 @@ export function useFileUnderPotLine() {
       qc.setQueryData<PotCategory[]>(potCategoriesKey(created.potId), (list) =>
         !list ? [created] : list.some((c) => c.id === created.id) ? list : [...list, created],
       );
-      return Promise.all([
-        qc.invalidateQueries({ queryKey: ["pots", created.potId, "lines"] }),
-        qc.invalidateQueries({ queryKey: ["pots", created.potId, "details"] }),
-      ]);
+      // Details are refreshed by the categorize call that follows; doing it
+      // here would refetch them before the row has moved.
+      return qc.invalidateQueries({ queryKey: ["pots", created.potId, "lines"] });
     },
   });
 }
