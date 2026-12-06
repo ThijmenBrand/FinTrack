@@ -53,3 +53,19 @@ export function useReorderAccounts() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["accounts"] }); },
   });
 }
+
+export interface AccountBalanceSeries {
+  id: string;
+  name: string;
+  points: { date: string; value: number }[];
+}
+
+/** Per-account balance history. Under the ["accounts"] key, so anything that
+ *  changes balances (imports, edits) refreshes the chart with the cards. */
+export function useAccountBalanceSeries(months: number) {
+  return useQuery({
+    queryKey: ["accounts", "balance-series", months],
+    queryFn: () => apiFetch<AccountBalanceSeries[]>(`/api/accounts/balance-series?months=${months}`),
+    placeholderData: (prev) => prev,
+  });
+}

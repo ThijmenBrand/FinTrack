@@ -109,6 +109,7 @@ export const getBudgetOverview = cache(async (
 export const getAccountBalanceSeries = cache(async (
   userId: string,
   months: number = 6,
+  stepDays: number = 7,
 ) => {
   // Cash only: this walks a balance backwards through transactions, and an
   // investment account has none. Its line would be flat at today's valuation
@@ -157,6 +158,7 @@ export const getAccountBalanceSeries = cache(async (
       byAccount.get(a.id) ?? new Map(),
       from,
       today,
+      stepDays,
     ),
   }));
 });
@@ -253,6 +255,7 @@ export function walkBalanceBack(
   deltas: Map<string, number>,
   from: string,
   today: string,
+  stepDays: number = 7,
 ): { date: string; value: number }[] {
   let running = currentBalance;
   for (const v of deltas.values()) running -= v;
@@ -264,7 +267,7 @@ export function walkBalanceBack(
   while (cursor <= stop) {
     const date = toIsoDate(cursor);
     running += deltas.get(date) ?? 0;
-    if (day % 7 === 0 || date === today) points.push({ date, value: running });
+    if (day % stepDays === 0 || date === today) points.push({ date, value: running });
     cursor.setDate(cursor.getDate() + 1);
     day++;
   }
