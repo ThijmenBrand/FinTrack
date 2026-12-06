@@ -280,6 +280,16 @@ export interface PotCategory {
   name: string;
 }
 
+/** One pot budget line as the transaction line picker lists it. */
+export interface PotBudgetLineOption {
+  id: string;
+  name: string;
+  /** The top-level line a sub-line sits under; null for a top-level line. */
+  parentName: string | null;
+  categoryIds: string[];
+  potCategoryIds: string[];
+}
+
 export interface PotBudgetTree {
   total: number | null;
   lines: PotBudgetLineInput[];

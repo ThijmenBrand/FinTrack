@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
-import type { Pot, PotBudgetLineInput, PotBudgetTree, PotCategory, PotDetails, PotsMonthRollup } from "@/types/api";
+import type { Pot, PotBudgetLineInput, PotBudgetLineOption, PotBudgetTree, PotCategory, PotDetails, PotsMonthRollup } from "@/types/api";
 
 export function usePots() {
   return useQuery({
@@ -211,5 +211,41 @@ export function useDeletePotCategory() {
         qc.invalidateQueries({ queryKey: ["pots", potId] }),
         qc.invalidateQueries({ queryKey: ["transactions"] }),
       ]),
+  });
+}
+
+/** A pot's budget lines, for the line picker on its transactions. */
+export function usePotLines(potId: string | null | undefined, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ["pots", potId ?? null, "lines"],
+    queryFn: () => apiFetch<PotBudgetLineOption[]>(`/api/pots/${potId}/lines`),
+    enabled: enabled && !!potId,
+    staleTime: 60 * 1000,
+  });
+}
+
+/**
+ * The pot category that files a row under a budget line, made and linked if
+ * it isn't there yet. Resolves once the pot's category list holds it, so the
+ * categorize call that follows can point at it.
+ */
+export function useFileUnderPotLine() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ potId, ...body }: { potId: string; lineId: string; parentCategoryId: string }) =>
+      apiFetch<PotCategory>(`/api/pots/${potId}/lines`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (created) => {
+      qc.setQueryData<PotCategory[]>(potCategoriesKey(created.potId), (list) =>
+        !list ? [created] : list.some((c) => c.id === created.id) ? list : [...list, created],
+      );
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ["pots", created.potId, "lines"] }),
+        qc.invalidateQueries({ queryKey: ["pots", created.potId, "details"] }),
+      ]);
+    },
   });
 }
