@@ -719,6 +719,9 @@ export async function getMonthCommitments(
     categoryColor: p.categoryColor,
     targetDate: p.targetDate,
     phase: p.phase,
+    total: p.targetAmount,
+    spent: views.get(p.id)?.spent ?? 0,
+    funded: p.fundedAmount ?? 0,
     committed:
       p.targetAmount == null
         ? 0
