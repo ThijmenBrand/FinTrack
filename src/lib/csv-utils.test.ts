@@ -303,6 +303,17 @@ describe("ruleCategoryFor", () => {
 });
 
 describe("splitNameAndDescription", () => {
+  it("strips ASN's wrapping single quotes but keeps inner apostrophes", () => {
+    expect(splitNameAndDescription("'Spaarrekening'", "'Rente over positief saldo tot 01-09-26'")).toEqual({
+      name: "Spaarrekening",
+      description: "Rente over positief saldo tot 01-09-26",
+    });
+    expect(splitNameAndDescription(undefined, "McDonald's")).toEqual({
+      name: null,
+      description: "McDonald's",
+    });
+  });
+
   it("keeps both fields when both are present", () => {
     expect(splitNameAndDescription("Albert Heijn", "groceries")).toEqual({
       name: "Albert Heijn",

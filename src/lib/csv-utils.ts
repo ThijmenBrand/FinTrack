@@ -476,8 +476,11 @@ export function splitNameAndDescription(
   name: string | undefined,
   description: string | undefined,
 ): { name: string | null; description: string } {
-  const n = name?.trim() ?? "";
-  const d = description?.trim() ?? "";
+  // ASN wraps text fields in single quotes ('Rente over positief saldo');
+  // strip one wrapping pair so they don't land in the stored text.
+  const clean = (s: string | undefined) => (s?.trim() ?? "").replace(/^'(.*)'$/s, "$1").trim();
+  const n = clean(name);
+  const d = clean(description);
   if (n && d) {
     return { name: n, description: d };
   }
