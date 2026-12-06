@@ -45,6 +45,7 @@ import {
   getYearlyBudgetView,
   normaliseMonthIndex,
 } from "@/lib/yearly-budget-view";
+import { budgetStatus } from "@/lib/budget-status";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const AVG_DAYS_PER_MONTH = 30.4375;
@@ -606,12 +607,7 @@ export async function GET(request: NextRequest) {
         spent,
         remaining: Math.max(0, scaledAmount - spent),
         percentage: Math.round(percentage * 10) / 10,
-        status:
-          percentage >= 100
-            ? "exceeded"
-            : percentage >= 80
-              ? "warning"
-              : ("ok" as "ok" | "warning" | "exceeded"),
+        status: budgetStatus(spent, scaledAmount),
         subLines: buildSubLineTree(alloc.id),
       };
     });

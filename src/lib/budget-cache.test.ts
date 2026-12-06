@@ -67,7 +67,9 @@ describe("reprice", () => {
   it("derives the thresholds the endpoint derives", () => {
     expect(reprice(alloc("a", 100, 79)).status).toBe("ok");
     expect(reprice(alloc("a", 100, 80)).status).toBe("warning");
-    expect(reprice(alloc("a", 100, 100)).status).toBe("exceeded");
+    // Spent to the cent is the plan working, not an overspend.
+    expect(reprice(alloc("a", 100, 100)).status).toBe("ok");
+    expect(reprice(alloc("a", 100, 100.01)).status).toBe("exceeded");
   });
 
   it("floors what is left at zero and rounds the percentage to a tenth", () => {
