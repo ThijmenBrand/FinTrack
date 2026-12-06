@@ -260,6 +260,20 @@ describe("getSavingTowardSpikes", () => {
     expect(r[0].remaining).toBe(600);
   });
 
+  // The mirror of the Budgets rule: a broken-down total is a plan you spend
+  // down, so it is not something "Saving toward" should be asking you to fund.
+  it("leaves out a dated pot that has an itemized plan", async () => {
+    await spike("bare", 1000, IN_200_DAYS);
+    await spike("itemized", 1000, IN_200_DAYS);
+    await testDb.client.execute({
+      sql: `INSERT INTO pot_budget_lines (id, user_id, pot_id, parent_id, name, amount, sort_order, created_at)
+            VALUES ('l1', ?, 'itemized', NULL, 'Hotel', 1000, 0, ?)`,
+      args: [ME, new Date().toISOString()],
+    });
+
+    expect((await getSavingTowardSpikes(ME, 1)).map((s) => s.id)).toEqual(["bare"]);
+  });
+
   it("looks no further than a year ahead", async () => {
     await spike("pot-far", 1000, daysFromNow(400));
 

@@ -82,6 +82,37 @@ describe("getPotBudgets", () => {
     expect(ids).toEqual(["trip-past", "trip-today", "undated"]);
   });
 
+  // Dating a trip you are already paying for must not move it out of Budgets
+  // and report its spending as savings progress. The lines are what say which
+  // it is: a broken-down total is a plan you spend down, whatever its date.
+  it("keeps a future-dated budget when it has lines, and only then", async () => {
+    await pot("itemized-future", { date: "2026-08-01" });
+    await pot("bare-future", { date: "2026-08-01" });
+    await db.transaction((tx) =>
+      replacePotBudget(tx, ME, "itemized-future", {
+        total: 1000,
+        lines: [{ name: "Hotel", amount: 1000, categoryIds: ["c-hotel"], children: [] }],
+      }),
+    );
+
+    const ids = (await getPotBudgets(ME, TODAY)).map((p) => p.id);
+
+    expect(ids).toContain("itemized-future");
+    expect(ids).not.toContain("bare-future");
+  });
+
+  it("drops an itemized pot a month after its date, like any dated pot", async () => {
+    await pot("itemized-long-ago", { date: "2026-06-01" });
+    await db.transaction((tx) =>
+      replacePotBudget(tx, ME, "itemized-long-ago", {
+        total: 1000,
+        lines: [{ name: "Hotel", amount: 1000, categoryIds: ["c-hotel"], children: [] }],
+      }),
+    );
+
+    expect((await getPotBudgets(ME, TODAY)).map((p) => p.id)).not.toContain("itemized-long-ago");
+  });
+
   it("puts over-budget pots first and names the line furthest over", async () => {
     await pot("calm");
     await pot("close");

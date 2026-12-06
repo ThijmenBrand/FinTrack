@@ -360,6 +360,8 @@ export function useLinkRecurringTransaction() {
         });
       }
       qc.invalidateQueries({ queryKey: ["transactions"] });
+      // A link can fill the row's category from its plan.
+      qc.invalidateQueries({ queryKey: ["categories"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["budgets"] });
       qc.invalidateQueries({ queryKey: ["insights"] });

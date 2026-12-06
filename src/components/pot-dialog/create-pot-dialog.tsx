@@ -59,7 +59,7 @@ export function CreatePotDialog({ open, onOpenChange, categories, onCreated }: C
     [pots],
   );
 
-  const validation = validateDraft(draft);
+  const validation = validateDraft(draft, false);
   const canCreate = !!name.trim() && validation.ok && !createPot.isPending;
 
   const create = async () => {

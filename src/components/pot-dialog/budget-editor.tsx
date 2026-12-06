@@ -115,9 +115,12 @@ export function BudgetEditor({
       </div>
       <p className="text-xs text-muted-foreground">
         {draft.targetDate
-          ? t(draft.targetDate > toIsoDate(new Date()) ? "pots.budget.dateHint" : "pots.budget.datePastHint", {
-              date: formatDate(draft.targetDate),
-            })
+          ? draft.lines.length > 0
+            ? // With lines it is a plan you spend down, not a savings target (potPhase).
+              t("pots.settings.dateHint")
+            : t(draft.targetDate > toIsoDate(new Date()) ? "pots.budget.dateHint" : "pots.budget.datePastHint", {
+                date: formatDate(draft.targetDate),
+              })
           : fundedAmount > 0
             ? t("pots.budget.dateClearedHint", { amount: fc(fundedAmount) })
             : t("pots.budget.noDateHint")}

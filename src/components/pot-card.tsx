@@ -13,8 +13,8 @@ import { PlainAmount } from "@/components/plain-amount";
 import type { Pot } from "@/types/api";
 
 function dayLabel(i18n: I18n, targetDate: string): string {
-  const target = new Date(targetDate);
-  target.setHours(0, 0, 0, 0);
+  // Date-only strings parse as UTC; read it as a local day instead.
+  const target = new Date(`${targetDate}T00:00:00`);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.round((target.getTime() - today.getTime()) / 86400000);
@@ -144,6 +144,11 @@ export function PotCard({
                 {pot.lineCount > 0
                   ? plural(pot.lineCount, "pots.card.lines.one", "pots.card.lines.other")
                   : plural(pot.transactionCount, "pots.plainCount.one", "pots.plainCount.other")}
+                {/* It is a plan you spend down, so the date is not a deadline
+                    to pace against — it only says when the thing is. */}
+                {pot.targetDate && (
+                  <span className="before:content-['_·_']">{dayLabel(i18n, pot.targetDate)}</span>
+                )}
               </p>
             }
           />
@@ -152,6 +157,7 @@ export function PotCard({
             netAmount={pot.netAmount}
             transactionCount={pot.transactionCount}
             size="card"
+            when={pot.targetDate ? dayLabel(i18n, pot.targetDate) : undefined}
           />
         )}
       </div>

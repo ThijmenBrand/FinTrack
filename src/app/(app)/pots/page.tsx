@@ -8,6 +8,7 @@ import { PotCard } from "@/components/pot-card";
 import { CreatePotDialog, PotDialog } from "@/components/pot-dialog";
 import { AllocateToPotDialog } from "@/components/allocate-to-pot-dialog";
 import { usePots } from "@/hooks/use-pots";
+import { MonthRollup } from "./_components/month-rollup";
 import { QueryError } from "@/components/query-error";
 import { useCategories } from "@/hooks/use-categories";
 import { toIsoDate } from "@/lib/utils";
@@ -54,7 +55,7 @@ function PotsPageInner() {
     for (const p of pots) {
       if (p.archivedAt) {
         archived.push(p);
-      } else if (p.targetAmount != null && p.targetDate && p.targetDate < cutoffIso) {
+      } else if (p.targetAmount != null && p.lineCount === 0 && p.targetDate && p.targetDate < cutoffIso) {
         pastSpikes.push(p);
       } else if (potPhase(p, todayIso) === "saving") {
         activeSpikes.push(p);
@@ -73,7 +74,18 @@ function PotsPageInner() {
       (b.targetDate ?? "").localeCompare(a.targetDate ?? "")
     );
     budgeted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    plain.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Soonest first for the ones that happen on a day, then the rest
+    // newest-first: a dated pot is something you are counting down to.
+    // A date that has passed is nothing to count down to: it sorts with the rest.
+    const upcoming = (p: Pot) => (p.targetDate && p.targetDate >= todayIso ? p.targetDate : null);
+    plain.sort((a, b) => {
+      const da = upcoming(a);
+      const db = upcoming(b);
+      if (da && db) return da.localeCompare(db);
+      if (da) return -1;
+      if (db) return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
     archived.sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? ""));
     return { activeSpikes, pastSpikes, budgeted, plain, archived };
   }, [pots]);
@@ -122,6 +134,7 @@ function PotsPageInner() {
         <EmptyState onCreate={() => setCreateOpen(true)} />
       ) : (
         <div className="space-y-8">
+          <MonthRollup />
           {activeSpikes.length > 0 && (
             <section className="space-y-3">
               <SectionHeader

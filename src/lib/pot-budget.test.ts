@@ -150,16 +150,28 @@ describe("validatePotBudget", () => {
 
 describe("potPhase", () => {
   it("is none without a total", () => {
-    expect(potPhase({ targetAmount: null, targetDate: null }, "2026-07-01")).toBe("none");
+    expect(potPhase({ targetAmount: null, targetDate: null, lineCount: 0 }, "2026-07-01")).toBe("none");
+  });
+  it("is none without a total, even dated — an event is not a goal to save to", () => {
+    expect(potPhase({ targetAmount: null, targetDate: "2026-12-20", lineCount: 0 }, "2026-07-01")).toBe(
+      "none",
+    );
   });
   it("saves until the target date and spends from that day on", () => {
-    const pot = { targetAmount: 2000, targetDate: "2026-07-12" };
+    const pot = { targetAmount: 2000, targetDate: "2026-07-12", lineCount: 0 };
     expect(potPhase(pot, "2026-07-11")).toBe("saving");
     expect(potPhase(pot, "2026-07-12")).toBe("spending");
     expect(potPhase(pot, "2026-08-01")).toBe("spending");
   });
   it("is always spending for an undated budget", () => {
-    expect(potPhase({ targetAmount: 500, targetDate: null }, "2026-01-01")).toBe("spending");
+    expect(potPhase({ targetAmount: 500, targetDate: null, lineCount: 0 }, "2026-01-01")).toBe("spending");
+  });
+  // Dating a trip you are already paying for used to move it into "saving
+  // toward", which reported its spending as savings progress.
+  it("keeps an itemized plan spending, however far off its date", () => {
+    expect(potPhase({ targetAmount: 6811.51, targetDate: "2026-12-20", lineCount: 5 }, "2026-12-05")).toBe(
+      "spending",
+    );
   });
 });
 

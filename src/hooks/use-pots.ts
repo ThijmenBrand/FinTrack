@@ -1,11 +1,19 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
-import type { Pot, PotBudgetLineInput, PotBudgetTree, PotCategory, PotDetails } from "@/types/api";
+import type { Pot, PotBudgetLineInput, PotBudgetTree, PotCategory, PotDetails, PotsMonthRollup } from "@/types/api";
 
 export function usePots() {
   return useQuery({
     queryKey: ["pots"],
     queryFn: () => apiFetch<Pot[]>("/api/pots"),
+  });
+}
+
+/** Under ["pots"], so every pot mutation's invalidation refreshes it too. */
+export function usePotsMonth() {
+  return useQuery({
+    queryKey: ["pots", "month"],
+    queryFn: () => apiFetch<PotsMonthRollup>("/api/pots/month"),
   });
 }
 
