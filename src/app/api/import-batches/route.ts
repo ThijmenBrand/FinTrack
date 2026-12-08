@@ -6,6 +6,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { requireAccountAccess } from "@/lib/account-access";
 import { clearImportBatchTags, clearTransactionTags } from "@/lib/tags-db";
+import { invalidateWrapped } from "@/lib/wrapped/invalidate";
 
 /**
  * GET /api/import-batches
@@ -60,6 +61,12 @@ export async function DELETE(request: NextRequest) {
     const access = await requireAccountAccess(userId, batch.accountId, "write");
     const ownerId = access.account.userId;
 
+    // Every user whose stored Wrapped story this rollback invalidates. The
+    // owner's and the caller's always; the far leg of a transfer may belong to
+    // a THIRD user (see the unlinking below, which is deliberately scoped by
+    // the counterpart's own user_id), and their story goes stale too.
+    const touchedUsers = new Set<string>([ownerId, userId]);
+
     // Wrap the entire rollback in a transaction for atomicity
     await db.transaction(async (tx) => {
       // Get all transactions in this batch
@@ -93,6 +100,7 @@ export async function DELETE(request: NextRequest) {
           .where(eq(transactions.id, btx.linkedTransactionId));
 
         if (!linkedTx) continue;
+        touchedUsers.add(linkedTx.userId);
 
         if (linkedTx.isManual) {
           // Auto-created mirror — delete it, and the tags someone put on it
@@ -128,6 +136,10 @@ export async function DELETE(request: NextRequest) {
         .delete(importBatches)
         .where(and(eq(importBatches.id, batchId), eq(importBatches.userId, ownerId)));
     });
+
+    // After the rollback commits, not inside it: a stored story is derived
+    // data, and deleting it is safe to repeat but pointless to roll back.
+    await invalidateWrapped([...touchedUsers]);
 
     return NextResponse.json({ success: true });
   }, "Failed to roll back import batch");

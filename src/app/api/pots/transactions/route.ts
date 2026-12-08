@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { transactions, transactionGroups } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
+import { invalidateWrappedForTransactions } from "@/lib/wrapped/invalidate";
 
 // POST /api/pots/transactions — add transaction to pot
 export async function POST(request: NextRequest) {
@@ -44,6 +45,11 @@ export async function POST(request: NextRequest) {
       .set({ groupId: potId, potCategoryId: null })
       .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)));
 
+    // A row in a pot is spend the story counts under the pot rather than
+    // under its category, and neither its amount nor its date moved — so the
+    // fingerprint cannot see this and the story has to be marked by hand.
+    await invalidateWrappedForTransactions([transactionId], [userId]);
+
     return NextResponse.json({ success: true });
   }, "Failed to add transaction to pot");
 }
@@ -72,6 +78,8 @@ export async function DELETE(request: NextRequest) {
           eq(transactions.userId, userId)
         )
       );
+
+    await invalidateWrappedForTransactions([transactionId], [userId]);
 
     return NextResponse.json({ success: true });
   }, "Failed to remove transaction from pot");

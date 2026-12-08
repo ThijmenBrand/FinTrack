@@ -23,6 +23,7 @@ export interface TestDb {
 }
 
 const TABLES = [
+  "wrapped_snapshots",
   "pending_transactions",
   "notifications",
   "transaction_tags",
@@ -409,6 +410,7 @@ export async function setupTestDb(name: string): Promise<TestDb> {
   for (const stmt of migrationDdl("pot_categories")) await client.execute(stmt);
   for (const stmt of migrationDdl("transaction_tags")) await client.execute(stmt);
   for (const stmt of migrationDdl("pending_transactions")) await client.execute(stmt);
+  for (const stmt of migrationDdl("wrapped_snapshots")) await client.execute(stmt);
 
   return {
     client,

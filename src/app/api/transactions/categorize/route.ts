@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
+import { invalidateWrappedForTransactions } from "@/lib/wrapped/invalidate";
 import { validatePattern, isMatchType, isMatchField } from "@/lib/validation";
 import { applyRuleToTransactions } from "@/lib/apply-rule";
 import { subLineCategories } from "@/lib/budget-sub-lines";
@@ -295,6 +296,11 @@ export async function PUT(request: NextRequest) {
         userId: categoryOwnerId,
       });
     }
+
+    // Which category a row sits under is the whole "where it went" slide, and
+    // nothing about this write moves a count, a sum, a type or a date — so the
+    // fingerprint cannot see it and the story has to be marked by hand.
+    await invalidateWrappedForTransactions(ids, [userId, categoryOwnerId ?? ""]);
 
     return NextResponse.json({
       success: true,
