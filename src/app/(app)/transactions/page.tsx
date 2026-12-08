@@ -40,7 +40,7 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useAccountCategories, useCategories } from "@/hooks/use-categories";
 import { usePots, useDeletePot, useAddToPot, useRemoveFromPot, useCreatePot } from "@/hooks/use-pots";
 import { useBulkTagTransactions, useCreateTag, useVisibleTags } from "@/hooks/use-tags";
-import { useTransactions, useDeleteTransaction, useDetectTransfers, useDeleteReimbursement, useBulkCategorizeTransactions, useBulkDeleteTransactions, useUnsplitTransaction } from "@/hooks/use-transactions";
+import { useTransactions, usePendingTransactions, useDeleteTransaction, useDetectTransfers, useDeleteReimbursement, useBulkCategorizeTransactions, useBulkDeleteTransactions, useUnsplitTransaction } from "@/hooks/use-transactions";
 import { usePreferences } from "@/hooks/use-preferences";
 import { useBudgetScope } from "@/hooks/use-budget-scope";
 import { BudgetScopeSelect } from "@/components/budget-scope-select";
@@ -59,6 +59,7 @@ import {
   TransactionTagDialog,
   type ContextMenuState,
 } from "./_components/transaction-context-menu";
+import { PendingTransactions } from "./_components/pending-transactions";
 import { TransactionTotals } from "./_components/transaction-totals";
 import { TransactionBulkBar } from "./_components/transaction-bulk-bar";
 import { TransactionsTable } from "./_components/transactions-table";
@@ -282,6 +283,29 @@ function TransactionsPage() {
   const transactions = useMemo(() => txData?.data ?? [], [txData?.data]);
   const distinctTypes = txData?.distinctTypes ?? [];
   const totals = txData?.totals ?? null;
+
+  // Pending bank entries sit above the table, outside every total. They
+  // belong to "what is happening on my account right now", so they show on
+  // the first page of an unfiltered list and on any account scope — but not
+  // once the list is narrowed to a slice of history (a date range, a
+  // category, a search). Money that hasn't happened yet answers none of
+  // those questions, and showing it there would only muddy the rows that do.
+  const historySliced =
+    potFilter !== "all" ||
+    categoryFilters.length > 0 ||
+    tagFilters.length > 0 ||
+    typeFilters.length > 0 ||
+    periodFilter !== "all" ||
+    !!dateFromOverride ||
+    !!dateToOverride ||
+    excludeCategories.length > 0 ||
+    excludeTypes.length > 0 ||
+    !!search;
+  const showPending = pagination.page === 1 && !historySliced;
+  const { data: pendingData } = usePendingTransactions(
+    accountFilter !== "all" ? accountFilter : undefined,
+  );
+  const pendingRows = showPending ? (pendingData?.data ?? []) : [];
 
   // Per-pot net for the filtered range. The pot row shows this instead of the
   // pot's lifetime net, so it reconciles with the totals card above it.
@@ -726,6 +750,8 @@ function TransactionsPage() {
 
         {totals && <TransactionTotals totals={totals} />}
 
+        <PendingTransactions rows={pendingRows} />
+
         <SimpleTransactionList
           transactions={transactions}
           pagination={pagination}
@@ -963,6 +989,9 @@ function TransactionsPage() {
           onClear={clearSelection}
         />
       )}
+
+      {/* Authorised but not booked — above the table, in no total. */}
+      <PendingTransactions rows={pendingRows} />
 
       {/* Data Table */}
       <TransactionsTable

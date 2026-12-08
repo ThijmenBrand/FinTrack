@@ -141,6 +141,26 @@ export interface SplitRuleWithLines {
   lines: SplitRuleLineWithCategory[];
 }
 
+/**
+ * A bank entry that is authorised but not booked — a card payment the bank
+ * still calls "planned". Not a Transaction and never counted as one: it has
+ * no category, no type, no running balance and appears in no total. It is
+ * replaced wholesale by each sync and vanishes when the bank books it.
+ */
+export interface PendingTransaction {
+  id: string;
+  accountId: string;
+  date: string;
+  name: string | null;
+  description: string;
+  amount: number;
+  counterpartyIban: string | null;
+  /** When this entry first turned up in a sync. */
+  firstSeenAt: string;
+  /** The last sync that still saw it; stale ones stop being shown. */
+  lastSeenAt: string;
+}
+
 export interface Transaction {
   id: string;
   accountId: string;
