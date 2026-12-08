@@ -94,6 +94,15 @@ import {
 } from "./_components/account-share-dialogs";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 
+/** The currencies the picker offers: the common three, plus the one in hand. */
+const COMMON_CURRENCIES = ["EUR", "USD", "GBP"] as const;
+function currencyOptions(current: string): string[] {
+  const c = current.toUpperCase();
+  return (COMMON_CURRENCIES as readonly string[]).includes(c)
+    ? [...COMMON_CURRENCIES]
+    : [...COMMON_CURRENCIES, c];
+}
+
 const ACCOUNT_TYPES: { value: string; labelKey: MessageKey }[] = [
   { value: "checking", labelKey: "accounts.type.checking" },
   { value: "savings", labelKey: "accounts.type.savings" },
@@ -591,7 +600,9 @@ function AccountsPageInner() {
     setBank(account.bank || "");
     setBankName(account.bankName || "");
     setIban(account.iban || "");
-    setCurrency(account.currency);
+    // Upper-cased so it matches an option: the column holds whatever a bank
+    // or an older write put there.
+    setCurrency(account.currency.toUpperCase());
     setInitialBalance(String(account.initialBalance));
     setInternalTransfers(account.internalTransfers);
     setCurrentValue(account.currentValue === null ? "" : String(account.currentValue));
@@ -839,9 +850,16 @@ function AccountsPageInner() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="EUR">EUR</SelectItem>
-                        <SelectItem value="USD">USD</SelectItem>
-                        <SelectItem value="GBP">GBP</SelectItem>
+                        {/* The three a household picks by hand, plus whatever
+                            this account already is: a bank link takes the
+                            wallet's own currency, so an account can legitimately
+                            be in one this list never offered, and it must not
+                            open as an empty box. */}
+                        {currencyOptions(currency).map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

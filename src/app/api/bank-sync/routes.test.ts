@@ -193,7 +193,16 @@ describe("POST /api/bank-sync/links", () => {
     await exec(
       `INSERT INTO bank_connections (id, user_id, credential_id, aspsp_name, aspsp_country, session_id_enc, status, available_accounts, created_at, updated_at)
        VALUES ('conn-a', ?, 'cred-a', 'Mock Bank', 'NL', 'v1:x', 'active', ?, ?, ?)`,
-      [A, JSON.stringify([{ uid: "uid-1", iban: "NL01BANK0000000001", name: "Checking", currency: "EUR" }]), now(), now()],
+      [
+        A,
+        JSON.stringify([
+          { uid: "uid-1", iban: "NL01BANK0000000001", name: "Checking", currency: "EUR" },
+          // Revolut's shape: every currency wallet carries the same name and IBAN.
+          { uid: "uid-usd", iban: "NL01BANK0000000001", name: "Checking", currency: "USD" },
+        ]),
+        now(),
+        now(),
+      ],
     );
     return authState({ raw: RAW, usedAt: now(), connectionId: "conn-a" });
   }
@@ -247,6 +256,27 @@ describe("POST /api/bank-sync/links", () => {
     const authStateId = await connection();
     const res = await link({ authStateId, links: [{ uid: "uid-1", accountId: "acc-a", syncFrom: "2999-01-01" }] });
     expect(res.status).toBe(400);
+  });
+
+  // A sync drops every row whose currency isn't the account's, so a link
+  // across currencies would import nothing, forever, without saying why.
+  it("won't feed a euro account from a dollar wallet", async () => {
+    const authStateId = await connection();
+    const res = await link({ authStateId, links: [{ uid: "uid-usd", accountId: "acc-a", syncFrom: "2026-09-01" }] });
+    expect(res.status).toBe(409);
+    expect(await rows("SELECT * FROM bank_account_links")).toHaveLength(0);
+    expect(await rows("SELECT * FROM jobs")).toHaveLength(0);
+  });
+
+  it("gives a new account the wallet's own currency", async () => {
+    const authStateId = await connection();
+    const res = await link({
+      authStateId,
+      links: [{ uid: "uid-usd", newAccount: { name: "Revolut USD", type: "checking" }, syncFrom: "2026-09-01" }],
+    });
+    expect(res.status).toBe(201);
+    const [acc] = await rows("SELECT currency FROM accounts WHERE name = 'Revolut USD'");
+    expect(acc).toMatchObject({ currency: "USD" });
   });
 });
 

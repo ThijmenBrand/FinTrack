@@ -7,6 +7,7 @@ import { getRequestMeta, logDataEvent } from "@/lib/audit";
 import { enqueueJob } from "@/lib/jobs/enqueue";
 import { JOB_PRIORITY } from "@/lib/jobs/types";
 import { normalizeIban } from "@/lib/csv-utils";
+import { bankCurrency, currencyClash } from "./currency";
 import { isIsoDate, validateName } from "@/lib/validation";
 
 /** Thrown inside the write transaction so it rolls back; turned into a 409 below. */
@@ -65,11 +66,12 @@ export async function linkBankAccounts({
   const existingIds = links.map((l) => l.accountId).filter((v): v is string => typeof v === "string");
   const owned = existingIds.length
     ? await db
-        .select({ id: accounts.id })
+        .select({ id: accounts.id, currency: accounts.currency })
         .from(accounts)
         .where(and(eq(accounts.userId, userId), inArray(accounts.id, existingIds)))
     : [];
   const ownedIds = new Set(owned.map((a) => a.id));
+  const ownedCurrency = new Map(owned.map((a) => [a.id, a.currency]));
   const alreadyLinked = existingIds.length
     ? await db
         .select({ accountId: bankAccountLinks.accountId })
@@ -94,18 +96,28 @@ export async function linkBankAccounts({
     if (linkedUids.has(bankAccount.uid)) return apiError("api.bankAccountAlreadyLinked", 409);
     seenUids.add(bankAccount.uid);
     if (!isIsoDate(l.syncFrom) || l.syncFrom > today) return apiError("api.bankInvalidSyncFrom", 400);
+    const fromBank = bankCurrency(bankAccount.currency);
     if (l.accountId) {
       if (!ownedIds.has(l.accountId) || seenAccounts.has(l.accountId)) return apiError("api.bankMappingInvalid", 400);
+      // A sync drops every row whose currency isn't the account's
+      // (see normalizeTransactions), so a mismatched link syncs forever and
+      // imports nothing — and says nothing about why. Refuse it here, where
+      // there is still someone to tell. Revolut makes this easy to hit: its
+      // currency wallets all carry the same name and IBAN.
+      const target = ownedCurrency.get(l.accountId)!;
+      const clash = currencyClash(target, fromBank);
+      if (clash) {
+        return apiError("api.bankCurrencyMismatch", 409, { bank: clash, account: target.toUpperCase() });
+      }
       seenAccounts.add(l.accountId);
-      plan.push({ uid: bankAccount.uid, iban: normalizeIban(bankAccount.iban), currency: "EUR", syncFrom: l.syncFrom, accountId: l.accountId, newAccount: null });
+      plan.push({ uid: bankAccount.uid, iban: normalizeIban(bankAccount.iban), currency: target, syncFrom: l.syncFrom, accountId: l.accountId, newAccount: null });
     } else {
       const name = validateName(l.newAccount?.name);
       const type = l.newAccount?.type;
       if (!name.ok || !(NEW_ACCOUNT_TYPES as readonly string[]).includes(type ?? "")) {
         return apiError("api.bankMappingInvalid", 400);
       }
-      const currency = /^[A-Z]{3}$/.test(bankAccount.currency ?? "") ? bankAccount.currency! : "EUR";
-      plan.push({ uid: bankAccount.uid, iban: normalizeIban(bankAccount.iban), currency, syncFrom: l.syncFrom, accountId: null, newAccount: { name: name.value, type: type as NewAccountType } });
+      plan.push({ uid: bankAccount.uid, iban: normalizeIban(bankAccount.iban), currency: fromBank ?? "EUR", syncFrom: l.syncFrom, accountId: null, newAccount: { name: name.value, type: type as NewAccountType } });
     }
   }
 

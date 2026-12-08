@@ -44,6 +44,16 @@ export function isHexColor(v: unknown): v is string {
   return typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v);
 }
 
+/**
+ * An ISO 4217-shaped currency code. Not an allowlist of real currencies — the
+ * point is that whatever reaches the column can be handed to
+ * Intl.NumberFormat, which throws a RangeError on anything else and would take
+ * every page showing that account's balance down with it.
+ */
+export function isCurrencyCode(v: unknown): v is string {
+  return typeof v === "string" && /^[A-Za-z]{3}$/.test(v);
+}
+
 const MATCH_TYPES = ["contains", "exact", "starts_with"] as const;
 export type RuleMatchType = (typeof MATCH_TYPES)[number];
 
