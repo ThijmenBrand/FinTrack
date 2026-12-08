@@ -39,6 +39,7 @@ const TENANT_TABLES = [
   "bank_connections",
   "bank_auth_states",
   "bank_account_links",
+  "pending_transactions",
   "step_up_grants",
   "step_up_challenges",
   "push_subscriptions",

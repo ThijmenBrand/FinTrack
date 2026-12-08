@@ -8,7 +8,14 @@ import {
 import { apiFetch } from "@/lib/api";
 import { announceLearnedRule } from "@/lib/learned-rule-notice";
 import { cachedCategory } from "@/hooks/use-budgets";
-import type { Transaction, Pagination, PotCategory, PotRangeTotal, SubCategoryOption } from "@/types/api";
+import type {
+  Transaction,
+  Pagination,
+  PendingTransaction,
+  PotCategory,
+  PotRangeTotal,
+  SubCategoryOption,
+} from "@/types/api";
 
 interface TransactionFilters {
   page?: number;
@@ -61,6 +68,23 @@ export function useTransactions(filters: TransactionFilters) {
     // Keep the current page's rows on screen while the next page loads instead
     // of collapsing to a skeleton on every page/filter change.
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Bank entries not booked yet. Its own query, not a slice of useTransactions:
+ * these are never filtered, sorted or paged with the real rows, and they go
+ * stale on the bank's clock rather than the user's — hence the short
+ * staleTime and the refetch when the window comes back.
+ */
+export function usePendingTransactions(accountId?: string) {
+  const params = new URLSearchParams();
+  if (accountId) params.set("accountId", accountId);
+  return useQuery({
+    queryKey: ["transactions", "pending", accountId ?? "all"],
+    queryFn: () => apiFetch<{ data: PendingTransaction[] }>(`/api/transactions/pending?${params}`),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
   });
 }
 

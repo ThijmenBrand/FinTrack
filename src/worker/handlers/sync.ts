@@ -8,17 +8,35 @@ import {
 } from "@/db/schema";
 import { classifyRows } from "@/lib/import/classify";
 import { commitImport, type CommitTransaction } from "@/lib/import/commit";
-import { SYNC_OVERLAP_DAYS } from "@/lib/bank-sync/config";
+import {
+  PENDING_LOOKBACK_DAYS,
+  SYNC_OVERLAP_DAYS,
+} from "@/lib/bank-sync/config";
+import { replacePendingForLink } from "@/lib/pending-transactions";
 import { logDataEvent } from "@/lib/audit";
 import { queueNotificationEvaluation } from "@/lib/notifications/queue";
 import { clientFor, loadConnection, loadCredential } from "../bank-sync/context";
-import { normalizeTransactions, pickBalance } from "../bank-sync/normalize";
+import {
+  normalizeTransactions,
+  pickBalance,
+  type NormalizedBankRow,
+} from "../bank-sync/normalize";
 import { JobError } from "../errors";
 import type { EbTransaction } from "../enable-banking/validate";
+import type { PsuHeaders } from "@/lib/jobs/types";
 import { payloadString, type Handler } from "./types";
 
 /** Never page through more than this per run; the rest comes next sync. */
 const MAX_PAGES = 50;
+
+/**
+ * Pending entries are a fortnight's worth at most, and they are a nicety —
+ * never let them page as long as the import does.
+ */
+const MAX_PENDING_PAGES = 5;
+
+/** A pending entry dated further ahead than this is junk, not a plan. */
+const MAX_PENDING_FUTURE_DAYS = 30;
 
 const shiftDays = (iso: string, days: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -31,6 +49,8 @@ const shiftDays = (iso: string, days: number) =>
  *  4. commit in ONE transaction together with the cursor — a crash or a
  *     retry can never leave half a sync or skip rows
  *  5. read the bank's balance for the reconciliation check
+ *  6. replace the account's pending set with whatever the bank still calls
+ *     pending — display only, and never allowed to fail the sync
  *
  * Only the account owner's links exist (the link API is owner-only), and the
  * sync acts as the owner.
@@ -74,6 +94,7 @@ export const syncLinkHandler: Handler<"bank.sync_link"> = async (payload, ctx) =
     const credential = await loadCredential(ctx.userId, { requireVerified: true });
     const client = clientFor(credential);
 
+    const today = new Date().toISOString().slice(0, 10);
     const dateFrom = link.lastBookedDate
       ? maxDate(link.syncFrom, shiftDays(link.lastBookedDate, -SYNC_OVERLAP_DAYS))
       : link.syncFrom;
@@ -147,6 +168,29 @@ export const syncLinkHandler: Handler<"bank.sync_link"> = async (payload, ctx) =
       throw new JobError("bug", "internal", `Sync rows failed validation (${result.error})`);
     }
 
+    // ── Pending entries ─────────────────────────────────────────────────
+    // A second pass over the same endpoint for what the bank has authorised
+    // but not booked. Done AFTER the import is committed, and allowed to come
+    // back empty: a good number of banks answer the PDNG filter with an error
+    // or with nothing at all, and an account whose bank doesn't offer them
+    // simply never shows a pending row. Booked money is the part that must
+    // not be put at risk by this.
+    const pending = await fetchPending(client, link, account.currency, today, psu).catch((err) => {
+      // A dead consent is still worth surfacing, exactly as the balance read
+      // does — everything else is this feature failing quietly, by design.
+      if (err instanceof JobError && err.kind === "user_action") throw err;
+      return null;
+    });
+    if (pending) {
+      await replacePendingForLink({
+        userId: ctx.userId,
+        accountId: account.id,
+        linkId: link.id,
+        rows: pending.rows,
+        now,
+      });
+    }
+
     logDataEvent({
       userId: ctx.userId,
       action: "bank_sync_run",
@@ -158,9 +202,11 @@ export const syncLinkHandler: Handler<"bank.sync_link"> = async (payload, ctx) =
         imported: result.imported,
         duplicates: result.duplicatesSkipped,
         mirrorsAbsorbed: result.mirrorsAbsorbed,
-        skippedPending: skipped.pending,
+        skippedPending: skipped.status,
         skippedCurrency: skipped.currency,
         skippedInvalid: skipped.invalid,
+        // null when the bank gave us no pending ledger to read at all.
+        pendingShown: pending ? pending.rows.length : null,
         attended: !!psu,
       },
     });
@@ -174,6 +220,41 @@ export const syncLinkHandler: Handler<"bank.sync_link"> = async (payload, ctx) =
 
 function maxDate(a: string, b: string): string {
   return a > b ? a : b;
+}
+
+/**
+ * The bank's current pending ledger for one link, normalised and bounded.
+ *
+ * Only a fortnight back (an authorisation still unbooked after that is stuck,
+ * not news) and never before the link's agreed start, so a pending entry can't
+ * show history the user asked FinTrack to leave alone. The future bound is
+ * there because a pending entry is legitimately dated ahead — "planned for
+ * tomorrow" — and a bank sending 2099 would otherwise sit at the top of the
+ * list until it expired.
+ */
+async function fetchPending(
+  client: ReturnType<typeof clientFor>,
+  link: { externalUid: string; syncFrom: string },
+  currency: string,
+  today: string,
+  psu: PsuHeaders | undefined,
+): Promise<{ rows: NormalizedBankRow[] }> {
+  const dateFrom = maxDate(link.syncFrom, shiftDays(today, -PENDING_LOOKBACK_DAYS));
+  const raw: EbTransaction[] = [];
+  let continuationKey: string | null = null;
+  for (let page = 0; page < MAX_PENDING_PAGES; page++) {
+    const result = await client.getTransactions(
+      link.externalUid,
+      { dateFrom, continuationKey, status: "PDNG" },
+      psu,
+    );
+    raw.push(...result.transactions);
+    continuationKey = result.continuationKey;
+    if (!continuationKey) break;
+  }
+  const { rows } = normalizeTransactions(raw, currency, "PDNG");
+  const latest = shiftDays(today, MAX_PENDING_FUTURE_DAYS);
+  return { rows: rows.filter((r) => r.date >= link.syncFrom && r.date <= latest) };
 }
 
 /** Put the failure where the user will see it: on the link, connection or credential. */

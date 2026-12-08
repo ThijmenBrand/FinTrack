@@ -13,6 +13,7 @@ import { isInvestmentAccount } from "@/lib/account-kinds";
 import { clearValuations, recordValuation } from "@/lib/valuations";
 import { detectTransfers, splitTransfersForAccount } from "@/lib/detect-transfers";
 import { discardLogosAfter } from "@/lib/recurring-logo";
+import { deletePendingForAccount } from "@/lib/pending-transactions";
 
 const ACCOUNT_TYPES = ["checking", "savings", "joint", "credit", "other", "investment"] as const;
 type AccountType = (typeof ACCOUNT_TYPES)[number];
@@ -348,6 +349,8 @@ export async function DELETE(request: NextRequest) {
     await db
       .delete(bankAccountLinks)
       .where(and(eq(bankAccountLinks.accountId, id), eq(bankAccountLinks.userId, userId)));
+    // Same reason: the pending entries that link reported have no owner left.
+    await deletePendingForAccount(userId, id);
 
     // The account's plans go with it, and their logo files after them.
     await discardLogosAfter({ userId, accountId: id }, () =>

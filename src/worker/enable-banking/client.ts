@@ -81,12 +81,21 @@ export class EnableBankingClient {
     });
   }
 
+  /**
+   * One page of an account's entries. `status` picks which ledger to read:
+   * BOOK is what the bank has settled (the import), PDNG what it has only
+   * authorised. The parameter takes a single value, so pending entries cost a
+   * second pass — the API offers no way to ask for both at once.
+   */
   async getTransactions(
     accountUid: string,
-    query: { dateFrom: string; continuationKey?: string | null },
+    query: { dateFrom: string; continuationKey?: string | null; status?: "BOOK" | "PDNG" },
     psu?: PsuHeaders,
   ) {
-    const q = new URLSearchParams({ date_from: query.dateFrom, transaction_status: "BOOK" });
+    const q = new URLSearchParams({
+      date_from: query.dateFrom,
+      transaction_status: query.status ?? "BOOK",
+    });
     if (query.continuationKey) q.set("continuation_key", query.continuationKey);
     return parseTransactionsPage(
       await this.request("GET", `/accounts/${encodeURIComponent(accountUid)}/transactions?${q}`, {

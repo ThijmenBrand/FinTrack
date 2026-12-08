@@ -17,8 +17,23 @@ export interface NormalizedBankRow extends NormalizedRow {
 
 export interface NormalizeResult {
   rows: NormalizedBankRow[];
-  skipped: { pending: number; currency: number; invalid: number };
+  /** `status`: the entry is in the other ledger (booked when we asked for
+   *  pending, or the reverse) — not an error, just not ours to take. */
+  skipped: { status: number; currency: number; invalid: number };
 }
+
+/**
+ * Which ledger these entries came from. BOOK is settled money and becomes
+ * transactions; PDNG is authorised-but-not-booked and is only ever displayed.
+ *
+ * A booked entry may arrive with no status at all — plenty of ASPSPs omit it
+ * on an endpoint that was asked for booked entries only — and is taken at its
+ * word. A pending one must say `PDNG` out loud: a bank that ignores the
+ * `transaction_status` filter would otherwise hand us its whole booked ledger
+ * to show as pending, duplicating every row on screen. Showing nothing is the
+ * better failure.
+ */
+export type LedgerStatus = "BOOK" | "PDNG";
 
 const MAX_AMOUNT = 1_000_000_000;
 const MAX_NAME = 200;
@@ -58,13 +73,18 @@ export function parseDecimal(v: string): number | null {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export function normalizeTransactions(raw: EbTransaction[], accountCurrency: string): NormalizeResult {
-  const skipped = { pending: 0, currency: 0, invalid: 0 };
+export function normalizeTransactions(
+  raw: EbTransaction[],
+  accountCurrency: string,
+  ledger: LedgerStatus = "BOOK",
+): NormalizeResult {
+  const skipped = { status: 0, currency: 0, invalid: 0 };
   const rows: Array<Omit<NormalizedBankRow, "externalId"> & { ref: string | null }> = [];
 
   for (const t of raw) {
-    if (t.status && t.status !== "BOOK") {
-      skipped.pending++;
+    const wanted = ledger === "BOOK" ? !t.status || t.status === "BOOK" : t.status === "PDNG";
+    if (!wanted) {
+      skipped.status++;
       continue;
     }
     if (t.currency.toUpperCase() !== accountCurrency.toUpperCase()) {
@@ -107,16 +127,20 @@ export function normalizeTransactions(raw: EbTransaction[], accountCurrency: str
   // Rows without the bank's own reference get a content hash. Identical rows
   // on one day (two coffees) are told apart by their position among the
   // identical ones — stable because a sync always re-reads whole days.
+  // Pending ids live in their own namespace. They are kept in their own table,
+  // so this cannot collide with a booked id — it is there to make an id read
+  // in a log or a query say which ledger it came from.
+  const prefix = ledger === "PDNG" ? "pdng:" : "";
   const seen = new Map<string, number>();
   const withIds = rows.map(({ ref, ...row }) => {
-    if (ref) return { ...row, externalId: `ref:${ref}` };
+    if (ref) return { ...row, externalId: `${prefix}ref:${ref}` };
     const key = createHash("sha256")
       .update([row.date, row.amount.toFixed(2), row.counterpartyIban ?? "", row.name ?? "", row.description].join("\u0001"))
       .digest("base64url")
       .slice(0, 32);
     const n = (seen.get(key) ?? 0) + 1;
     seen.set(key, n);
-    return { ...row, externalId: `h:${key}:${n}` };
+    return { ...row, externalId: `${prefix}h:${key}:${n}` };
   });
 
   return { rows: withIds, skipped };

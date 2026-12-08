@@ -27,6 +27,8 @@ const now = () => new Date().toISOString();
 interface FakeBank {
   application: Record<string, unknown>;
   transactions: Record<string, Array<{ body: Record<string, unknown>; status?: number }>>;
+  /** The PDNG ledger, keyed like `transactions`. Empty unless a test fills it. */
+  pending: Record<string, Array<{ body: Record<string, unknown>; status?: number }>>;
   balances: Record<string, unknown>;
   failNext: { status: number; body?: Record<string, unknown>; headers?: Record<string, string> } | null;
   lastAuthBody: Record<string, unknown> | null;
@@ -74,7 +76,10 @@ async function fakeFetch(input: string, init: RequestInit): Promise<Response> {
   if (url.pathname.startsWith("/sessions/") && init.method === "DELETE") return json(200, { message: "ok" });
   const tx = /^\/accounts\/([^/]+)\/transactions$/.exec(url.pathname);
   if (tx) {
-    const pages = bank.transactions[tx[1]] ?? [{ body: { transactions: [] } }];
+    // The real API serves one ledger per request; so does this.
+    const ledger =
+      url.searchParams.get("transaction_status") === "PDNG" ? bank.pending : bank.transactions;
+    const pages = ledger[tx[1]] ?? [{ body: { transactions: [] } }];
     const key = url.searchParams.get("continuation_key");
     const index = key ? Number(key) : 0;
     const page = pages[index];
@@ -109,6 +114,12 @@ function ebTx(o: {
   };
 }
 
+/** Same entry, in the bank's pending ledger instead of its booked one. */
+function ebPending(o: Parameters<typeof ebTx>[0]) {
+  const { booking_date: _booked, ...rest } = ebTx(o);
+  return { ...rest, status: "PDNG", value_date: o.date };
+}
+
 // ─── Setup ───────────────────────────────────────────────────────────────
 
 const KEY_V1 = randomBytes(32);
@@ -129,6 +140,7 @@ beforeEach(async () => {
   bank = {
     application: { environment: "PRODUCTION", redirect_urls: [bankSyncRedirectUrl()], active: true },
     transactions: {},
+    pending: {},
     balances: {},
     failNext: null,
     lastAuthBody: null,
@@ -392,6 +404,104 @@ describe("syncing", () => {
     expect(txs).toHaveLength(3);
     const total = txs.reduce((s, t) => s + Number(t.amount), 0);
     expect(total).toBe(-16);
+  }, 60_000);
+
+  it("keeps pending entries out of the ledger and in their own table", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    bank.transactions["uid-check"] = [
+      { body: { transactions: [ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03", balance: "974.50" })] } },
+    ];
+    bank.pending["uid-check"] = [
+      {
+        body: {
+          transactions: [
+            ebPending({ ref: "p1", amount: "9.99", cd: "DBIT", date: "2026-09-07", name: "Hofer", text: "Card payment" }),
+          ],
+        },
+      },
+    ];
+
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    // Not money yet: nothing in transactions, nothing in a total.
+    const txs = await rows("SELECT * FROM transactions WHERE user_id = ?", [A]);
+    expect(txs.map((t) => t.external_id)).toEqual(["ref:r1"]);
+    const pending = await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A]);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
+      account_id: "acc-check",
+      link_id: linkId,
+      external_id: "pdng:ref:p1",
+      date: "2026-09-07",
+      name: "Hofer",
+      amount: -9.99,
+    });
+    // The cursor follows booked money only, or a pending entry dated ahead
+    // would make the next sync skip the days it covers.
+    const [l] = await rows("SELECT * FROM bank_account_links WHERE id = ?", [linkId]);
+    expect(l).toMatchObject({ last_booked_date: "2026-09-03", last_error_code: null });
+    // Two passes over the same endpoint, one ledger each.
+    const asked = bank.requests.filter((r) => r.path === "/accounts/uid-check/transactions");
+    expect(asked).toHaveLength(2);
+  }, 60_000);
+
+  it("drops a pending entry once the bank books it, without duplicating it", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    const payment = { ref: "p1", amount: "9.99", cd: "DBIT" as const, date: "2026-09-07", name: "Hofer" };
+    bank.pending["uid-check"] = [{ body: { transactions: [ebPending(payment)] } }];
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toHaveLength(1);
+
+    // Overnight the bank settles it: out of the pending ledger, into the
+    // booked one. The sync follows the bank; nothing here matches them up.
+    bank.pending["uid-check"] = [{ body: { transactions: [] } }];
+    bank.transactions["uid-check"] = [{ body: { transactions: [ebTx(payment)] } }];
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toEqual([]);
+    const txs = await rows("SELECT * FROM transactions WHERE user_id = ?", [A]);
+    expect(txs).toHaveLength(1);
+    expect(txs[0]).toMatchObject({ external_id: "ref:p1", amount: -9.99 });
+  }, 60_000);
+
+  it("imports booked money even when the bank serves no pending ledger", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    bank.transactions["uid-check"] = [
+      { body: { transactions: [ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03" })] } },
+    ];
+    // Plenty of ASPSPs simply refuse the PDNG filter.
+    bank.pending["uid-check"] = [{ status: 500, body: { error: "NOT_SUPPORTED" } }];
+
+    const id = await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await job(id)).toMatchObject({ status: "succeeded" });
+    expect(await rows("SELECT * FROM transactions WHERE user_id = ?", [A])).toHaveLength(1);
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toEqual([]);
+    const [l] = await rows("SELECT * FROM bank_account_links WHERE id = ?", [linkId]);
+    expect(l).toMatchObject({ last_booked_date: "2026-09-03", last_error_code: null });
+  }, 60_000);
+
+  it("ignores a pending ledger the bank hands back unlabelled", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    const booked = ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03" });
+    bank.transactions["uid-check"] = [{ body: { transactions: [booked] } }];
+    // The filter ignored: the booked ledger comes back a second time. Showing
+    // it would put every row on the page twice.
+    bank.pending["uid-check"] = [{ body: { transactions: [booked] } }];
+
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toEqual([]);
+    expect(await rows("SELECT * FROM transactions WHERE user_id = ?", [A])).toHaveLength(1);
   }, 60_000);
 
   it("pairs a transfer between two synced accounts instead of double-counting", async () => {
