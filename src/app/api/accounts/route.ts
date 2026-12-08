@@ -5,7 +5,7 @@ import { accounts, bankAccountLinks, transactions } from "@/db/schema";
 import { eq, sum, count, and } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { logDataEvent } from "@/lib/audit";
-import { isFiniteNumber, isIsoDate, validateName } from "@/lib/validation";
+import { isCurrencyCode, isFiniteNumber, isIsoDate, validateName } from "@/lib/validation";
 import { isBank, bankLabel } from "@/lib/banks";
 import { getAccessibleAccounts, requireAccountAccess, visibleTransactions } from "@/lib/account-access";
 import { excludeSplitChildren } from "@/lib/split-sql";
@@ -101,6 +101,9 @@ export async function POST(request: NextRequest) {
     if (bank != null && !isBank(bank)) {
       return apiError("api.invalidBank", 400);
     }
+    if (currency !== undefined && currency !== null && !isCurrencyCode(currency)) {
+      return apiError("api.invalidCurrency", 400);
+    }
     if (initialBalance !== undefined && !isFiniteNumber(initialBalance)) {
       return NextResponse.json(
         { error: "initialBalance must be a finite number" },
@@ -124,7 +127,7 @@ export async function POST(request: NextRequest) {
       // site keeps rendering a human name without knowing about slugs.
       bankName: bankLabel(bank ?? null, bankName || null),
       iban: iban || null,
-      currency: currency || "EUR",
+      currency: isCurrencyCode(currency) ? currency.toUpperCase() : "EUR",
       initialBalance: initialBalance ?? 0,
       internalTransfers: internalTransfers !== false,
       sortOrder: total,
@@ -181,6 +184,9 @@ export async function PUT(request: NextRequest) {
     if (bank !== undefined && bank !== null && !isBank(bank)) {
       return apiError("api.invalidBank", 400);
     }
+    if (currency !== undefined && !isCurrencyCode(currency)) {
+      return apiError("api.invalidCurrency", 400);
+    }
     if (initialBalance !== undefined && !isFiniteNumber(initialBalance)) {
       return NextResponse.json(
         { error: "initialBalance must be a finite number" },
@@ -194,6 +200,23 @@ export async function PUT(request: NextRequest) {
     // unshared/nonexistent account 404s.
     const access = await requireAccountAccess(userId, id, "write");
     const ownerId = access.account.userId;
+
+    // Changing the currency out from under a bank link would leave the sync
+    // dropping every row it fetches — the worker keeps only what matches the
+    // account's currency — and it would do that silently, forever. The link
+    // has to go first; the same rule refuses the mismatch when it is made.
+    const nextCurrency: string | undefined =
+      currency === undefined ? undefined : currency.toUpperCase();
+    if (nextCurrency !== undefined && nextCurrency !== access.account.currency.toUpperCase()) {
+      const [fed] = await db
+        .select({ id: bankAccountLinks.id })
+        .from(bankAccountLinks)
+        .where(and(eq(bankAccountLinks.accountId, id), eq(bankAccountLinks.userId, ownerId)))
+        .limit(1);
+      if (fed) {
+        return apiError("api.bankCurrencyLocked", 409, { currency: access.account.currency.toUpperCase() });
+      }
+    }
 
     // Coerced once, so the column and the retroactive split below can never
     // disagree about what the client asked for: anything non-boolean used to
@@ -229,7 +252,7 @@ export async function PUT(request: NextRequest) {
       updates.bankName = bankName || null;
     }
     if (iban !== undefined) updates.iban = iban || null;
-    if (currency !== undefined) updates.currency = currency;
+    if (nextCurrency !== undefined) updates.currency = nextCurrency;
     if (initialBalance !== undefined) updates.initialBalance = initialBalance;
     if (wantsInternal !== undefined) updates.internalTransfers = wantsInternal;
 

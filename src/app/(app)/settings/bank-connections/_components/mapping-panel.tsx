@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SettingsPanel } from "@/components/settings/settings-ui";
 import { apiFetch } from "@/lib/api";
+import { bankCurrency, feedable } from "@/lib/bank-sync/currency";
 import { useI18n } from "@/lib/i18n/client";
 import type { Account } from "@/types/api";
 import type { BankConnectionView } from "@/hooks/use-bank-sync";
@@ -18,6 +19,13 @@ type Run = <T>(fn: () => Promise<T>) => Promise<T>;
 
 const NEW = "__new__";
 const SKIP = "__skip__";
+
+const MAX_NAME = 100;
+
+/** "Revolut" + USD, kept inside the name field's own limit. */
+function withCurrency(name: string, currency: string): string {
+  return `${name.slice(0, MAX_NAME - currency.length - 1)} ${currency}`;
+}
 
 interface Choice {
   target: string; // account id, NEW or SKIP
@@ -56,18 +64,27 @@ export function MappingPanel({
   const own = accounts.filter((a) => a.role === "owner" && !linkedAccountIds.has(a.id));
   const today = new Date().toISOString().slice(0, 10);
   const unlinked = connection.accounts.filter((a) => !a.linkedAccountId);
-  const [choices, setChoices] = useState<Record<string, Choice>>(() =>
-    Object.fromEntries(
-      unlinked.map((a) => [
-        a.uid,
-        {
-          target: a.suggestedAccountId ?? NEW,
-          name: a.name || connection.aspspName,
-          syncFrom: a.suggestedSyncFrom,
-        },
-      ]),
-    ),
-  );
+  const [choices, setChoices] = useState<Record<string, Choice>>(() => {
+    const nameOf = (a: (typeof unlinked)[number]) => a.name || connection.aspspName;
+    // Revolut's wallets all answer to the same name, so proposing it for each
+    // of them would leave you with two FinTrack accounts you can't tell apart
+    // either. Only then is the currency worth spending the name on.
+    const shared = new Set(unlinked.map(nameOf).filter((n, i, all) => all.indexOf(n) !== i));
+    return Object.fromEntries(
+      unlinked.map((a) => {
+        const base = nameOf(a);
+        const currency = bankCurrency(a.currency);
+        return [
+          a.uid,
+          {
+            target: a.suggestedAccountId ?? NEW,
+            name: currency && shared.has(base) ? withCurrency(base, currency) : base,
+            syncFrom: a.suggestedSyncFrom,
+          },
+        ];
+      }),
+    );
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,6 +129,9 @@ export function MappingPanel({
       {unlinked.map((a) => {
         const c = choices[a.uid];
         const skipped = c.target === SKIP;
+        const currency = bankCurrency(a.currency);
+        const targets = own.filter((acc) => feedable(acc.currency, currency));
+        const hiddenByCurrency = targets.length < own.length;
         return (
           <div
             key={a.uid}
@@ -119,8 +139,18 @@ export function MappingPanel({
           >
             <div className={cn("min-w-0 sm:pt-[1.375rem]", skipped && "opacity-50")}>
               <p className="truncate text-sm font-medium">{a.name || connection.aspspName}</p>
-              {a.iban && (
-                <p className="truncate font-mono text-xs tracking-tight text-muted-foreground">{formatIban(a.iban)}</p>
+              {(a.iban || currency) && (
+                <p className="flex items-center gap-1.5 truncate font-mono text-xs tracking-tight text-muted-foreground">
+                  {a.iban && <span className="truncate">{formatIban(a.iban)}</span>}
+                  {/* Revolut gives every currency wallet the same name AND the
+                      same IBAN, so without this the rows are indistinguishable
+                      and you cannot tell which one you are linking. */}
+                  {currency && (
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground/70">
+                      {currency}
+                    </span>
+                  )}
+                </p>
               )}
             </div>
             <ArrowRight
@@ -132,12 +162,17 @@ export function MappingPanel({
                 {t("bankSync.mapping.targetLabel")}
               </label>
               <Select value={c.target} onValueChange={(v) => set(a.uid, { target: v })} disabled={busy}>
-                <SelectTrigger id={`map-${a.uid}`} aria-label={t("bankSync.mapping.target", { name: a.name || a.uid })}>
+                <SelectTrigger
+                  id={`map-${a.uid}`}
+                  aria-label={t("bankSync.mapping.target", {
+                    name: currency ? withCurrency(a.name || a.uid, currency) : a.name || a.uid,
+                  })}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NEW}>{t("bankSync.mapping.newAccount")}</SelectItem>
-                  {own.map((acc) => (
+                  {targets.map((acc) => (
                     <SelectItem key={acc.id} value={acc.id}>
                       {acc.name}
                     </SelectItem>
@@ -151,12 +186,17 @@ export function MappingPanel({
                   onChange={(e) => set(a.uid, { name: e.target.value })}
                   aria-label={t("bankSync.mapping.newName")}
                   placeholder={t("bankSync.mapping.newName")}
-                  maxLength={100}
+                  maxLength={MAX_NAME}
                   disabled={busy}
                 />
               )}
               {takenTwice.has(c.target) && (
                 <p className="text-xs text-destructive">{t("bankSync.mapping.duplicate")}</p>
+              )}
+              {hiddenByCurrency && currency && (
+                <p className="text-xs text-muted-foreground">
+                  {t("bankSync.mapping.currencyOnly", { currency })}
+                </p>
               )}
             </div>
             <label className={cn("block space-y-1.5", skipped && "opacity-50")}>

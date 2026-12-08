@@ -13,6 +13,7 @@ import { lastHeartbeat } from "@/db/jobs";
 import { excludeSplitChildren } from "@/lib/split-sql";
 import type { SessionIds } from "@/lib/auth";
 import { WORKER_STALE_MS, bankSyncRedirectUrl } from "./config";
+import { bankCurrency, feedable } from "./currency";
 
 /**
  * Everything the bank-connections screen shows, in one read. Never includes
@@ -233,7 +234,7 @@ async function mappingAccounts(
   links: Array<{ accountId: string; externalUid: string; connectionId: string }>,
 ): Promise<(connection: typeof bankConnections.$inferSelect) => MappingAccount[]> {
   const own = await db
-    .select({ id: accounts.id, iban: accounts.iban })
+    .select({ id: accounts.id, iban: accounts.iban, currency: accounts.currency })
     .from(accounts)
     .where(eq(accounts.userId, userId));
   const latest = await latestDates(own.map((a) => a.id), userId);
@@ -248,8 +249,18 @@ async function mappingAccounts(
       available = [];
     }
     return available.map((a) => {
+      // IBAN alone doesn't identify a bank account: Revolut gives every
+      // currency wallet the same one. Suggesting a euro account for a dollar
+      // wallet would suggest a link the API now refuses, so the currency has
+      // to agree too — unless the bank sent none, which rules nothing out.
+      const currency = bankCurrency(a.currency);
       const match = a.iban
-        ? own.find((o) => !linkedAccounts.has(o.id) && normalize(o.iban) === normalize(a.iban))
+        ? own.find(
+            (o) =>
+              !linkedAccounts.has(o.id) &&
+              normalize(o.iban) === normalize(a.iban) &&
+              feedable(o.currency, currency),
+          )
         : undefined;
       const linked = links.find((l) => l.connectionId === connection.id && l.externalUid === a.uid);
       return {
