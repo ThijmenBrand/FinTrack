@@ -6,7 +6,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { requireAccountAccess } from "@/lib/account-access";
 import { clearImportBatchTags, clearTransactionTags } from "@/lib/tags-db";
-import { invalidateWrapped } from "@/lib/wrapped/snapshot";
+import { invalidateWrapped } from "@/lib/wrapped/invalidate";
 
 /**
  * GET /api/import-batches

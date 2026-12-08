@@ -7,7 +7,7 @@ import { applyRuleToTransactions } from "@/lib/apply-rule";
 import { loadTransferCategories } from "@/lib/detect-transfers";
 import { applySplitRulesToExisting } from "@/lib/split-rules";
 import { excludeSplitParents } from "@/lib/split-sql";
-import { invalidateWrapped } from "@/lib/wrapped/snapshot";
+import { invalidateWrapped } from "@/lib/wrapped/invalidate";
 
 /**
  * POST /api/categories/rules/reapply

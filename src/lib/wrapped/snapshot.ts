@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { wrappedSnapshots } from "@/db/schema";
 import { getFinancialYearRange, financialYearOf } from "@/lib/financial-year";
@@ -173,38 +173,4 @@ function parsePayload(raw: string): WrappedResult | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Throw away stored stories, so the next open rebuilds them.
- *
- * Takes user ids PLURAL on purpose: undoing an import batch deliberately
- * mutates the far leg of a transfer, which may belong to another user
- * (`src/app/api/import-batches/route.ts`), and that person's story is stale
- * too. Passing one id is the common case; passing the set you touched is the
- * correct one.
- *
- * Plain Drizzle, no Next-only imports: `src/lib/import/commit.ts` calls this
- * and also runs inside the bank-sync worker process.
- *
- * `years` omitted means every year the users have — right for a bulk
- * re-categorisation, which can move any year at once.
- */
-export async function invalidateWrapped(
-  userIds: readonly string[],
-  years?: readonly number[],
-): Promise<void> {
-  const ids = [...new Set(userIds.filter(Boolean))];
-  if (ids.length === 0) return;
-  if (years && years.length === 0) return;
-  await db
-    .delete(wrappedSnapshots)
-    .where(
-      years
-        ? and(
-            inArray(wrappedSnapshots.userId, ids),
-            inArray(wrappedSnapshots.year, [...years]),
-          )
-        : inArray(wrappedSnapshots.userId, ids),
-    );
 }

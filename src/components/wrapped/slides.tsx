@@ -10,7 +10,14 @@ import {
   type WrappedSlideId,
 } from "@/lib/wrapped/story";
 import type { WrappedPayload } from "@/lib/wrapped/types";
-import { BarRow, Figure, Rule, Slide, stagger } from "./slide-frame";
+import {
+  BarRow,
+  Figure,
+  Rule,
+  Slide,
+  stagger,
+  type Accent,
+} from "./slide-frame";
 
 /**
  * The eleven slides.
@@ -80,7 +87,11 @@ function Flow({ payload }: { payload: WrappedPayload }) {
   // Two columns from a shared baseline: the comparison IS the picture, and a
   // shared scale is the only way the two heights mean anything.
   return (
-    <Slide accent={net >= 0 ? "in" : "out"} heading={t("wrapped.flow.eyebrow")} caption={caption}>
+    <Slide
+      accent={slideAccent("flow", payload)}
+      heading={t("wrapped.flow.eyebrow")}
+      caption={caption}
+    >
       <div className="grid grid-cols-2 gap-6" style={{ minHeight: "11rem" }}>
         {(
           [
@@ -160,7 +171,11 @@ function Months({ payload }: { payload: WrappedPayload }) {
               <div
                 className="wrapped-grow-y w-full rounded-t-sm"
                 style={{
-                  height: `${Math.max((Math.abs(m.expenses) / peak) * 100, 1.5)}%`,
+                  // `Math.max(…, 0)`, not `Math.abs`: a month that nets
+                  // negative on expenses — more reimbursed than spent — is
+                  // the quietest month there is, and `abs` would draw it as
+                  // one of the loudest.
+                  height: `${Math.max((Math.max(m.expenses, 0) / peak) * 100, 1.5)}%`,
                   background: peakMonth ? "var(--w-out)" : "var(--w-rule)",
                   animationDelay: `${160 + i * 45}ms`,
                 }}
@@ -403,7 +418,7 @@ function Saved({ payload }: { payload: WrappedPayload }) {
 
   return (
     <Slide
-      accent={payload.totals.net >= 0 ? "in" : "out"}
+      accent={slideAccent("saved", payload)}
       heading={t("wrapped.saved.eyebrow")}
       caption={
         best
@@ -442,7 +457,7 @@ function Compare({ payload }: { payload: WrappedPayload }) {
 
   return (
     <Slide
-      accent={delta > 0 ? "out" : "in"}
+      accent={slideAccent("compare", payload)}
       heading={t("wrapped.compare.eyebrow", { year: c.previousYear })}
       caption={
         c.biggestMover
@@ -539,6 +554,45 @@ function Final({
       </div>
     </Slide>
   );
+}
+
+/**
+ * Which of the four meanings a slide is about.
+ *
+ * Out here, and not a literal inside each slide, because the background field
+ * needs the same answer: the colour wash behind the story is the slide's own
+ * accent, and the viewer has to pick it before the slide renders. One source
+ * of truth, so the room can never be a different colour from the figure
+ * standing in it.
+ */
+export function slideAccent(
+  id: WrappedSlideId,
+  payload: WrappedPayload,
+): Accent {
+  switch (id) {
+    // Whether the year ended up or down decides the room, on both slides
+    // that answer that question.
+    case "flow":
+    case "saved":
+      return payload.totals.net >= 0 ? "in" : "out";
+    case "compare":
+      return (payload.comparison?.expensesDelta ?? 0) > 0 ? "out" : "in";
+    // Plans are a commitment, not a gain or a loss: the app's attention
+    // colour, as everywhere else it talks about what recurs.
+    case "plans":
+      return "mark";
+    case "months":
+    case "categories":
+    case "merchant":
+    case "biggest":
+    case "rhythm":
+      return "out";
+    // The frame of the story is about the year itself, not about money going
+    // one way or the other.
+    case "opening":
+    case "final":
+      return "blue";
+  }
 }
 
 export function SlideView({

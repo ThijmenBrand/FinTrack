@@ -19,7 +19,13 @@ import { useMediaQuery } from "@/hooks/use-browser";
  * pushing it through state, so no render is spent reaching a figure we
  * already have.
  */
-export function useCountUp(value: number, durationMs = 900): number {
+export function useCountUp(
+  value: number,
+  durationMs = 900,
+  /** A beat of stillness before the first digit moves. The figure sits at
+   *  zero for this long, which is what turns a readout into an arrival. */
+  delayMs = 0,
+): number {
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   // Starts at zero, not at `value`: the first paint is the beginning of the
   // roll, and seeding it with the total would show the answer and then take
@@ -32,10 +38,12 @@ export function useCountUp(value: number, durationMs = 900): number {
     const start = performance.now();
     const from = 0;
     const tick = (at: number) => {
-      const t = Math.min((at - start) / durationMs, 1);
-      // Ease-out quint: most of the distance early, so it reads as settling
-      // rather than accelerating.
-      const eased = 1 - Math.pow(1 - t, 5);
+      const t = Math.min(Math.max(at - start - delayMs, 0) / durationMs, 1);
+      // Ease-out expo: a hard sprint that spends its last half-second almost
+      // stopped, so the figure reads as settling into place rather than
+      // arriving at it. The final frame is pinned below, because expo never
+      // mathematically reaches 1.
+      const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
       setShown(t === 1 ? value : from + (value - from) * eased);
       if (t < 1) frame.current = requestAnimationFrame(tick);
     };
@@ -43,7 +51,7 @@ export function useCountUp(value: number, durationMs = 900): number {
     return () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current);
     };
-  }, [value, durationMs, reduced]);
+  }, [value, durationMs, delayMs, reduced]);
 
   return reduced ? value : shown;
 }

@@ -12,7 +12,7 @@ import {
   type Account,
 } from "@/db/schema";
 import { eq, and, lt, gte, lte, inArray, isNull, isNotNull } from "drizzle-orm";
-import { invalidateWrapped } from "@/lib/wrapped/snapshot";
+import { invalidateWrapped } from "@/lib/wrapped/invalidate";
 import {
   detectTransfers,
   loadTransferCategories,

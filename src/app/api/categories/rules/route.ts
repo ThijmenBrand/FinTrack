@@ -5,7 +5,7 @@ import { categoryRules, categories } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { validatePattern, isMatchType, isMatchField } from "@/lib/validation";
-import { invalidateWrapped } from "@/lib/wrapped/snapshot";
+import { invalidateWrapped } from "@/lib/wrapped/invalidate";
 
 async function userOwnsCategory(userId: string, categoryId: string): Promise<boolean> {
   const [row] = await db

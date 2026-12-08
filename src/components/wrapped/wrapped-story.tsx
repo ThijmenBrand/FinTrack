@@ -9,7 +9,8 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { storyFor } from "@/lib/wrapped/story";
 import { isWrappedResult, type WrappedPayload } from "@/lib/wrapped/types";
-import { SlideView, slideHeading } from "./slides";
+import { SlideView, slideAccent, slideHeading } from "./slides";
+import { WrappedField } from "./wrapped-field";
 
 /**
  * The viewer: a sequence of slides that advances itself, and every way out of
@@ -253,9 +254,17 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
       }}
       onBlurCapture={() => setFocusHeld(false)}
     >
+      {/* The room. Mounted once and kept, rather than keyed to the slide: its
+          colours TRANSITION from one accent to the next, and a field that
+          re-mounted would cut to the new colour and restart every drift. */}
+      <WrappedField accent={slideAccent(current, payload)} />
+
+      {/* Everything below is lifted above the field. The field is positioned
+          and these are not, so without this they would paint underneath it. */}
+
       {/* ─── Progress ─── */}
       <div
-        className="flex shrink-0 gap-1 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:px-8"
+        className="relative z-10 flex shrink-0 gap-1 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:px-8"
         aria-hidden
       >
         {slides.map((id, i) => (
@@ -277,7 +286,7 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
       </div>
 
       {/* ─── Header ─── */}
-      <div className="flex shrink-0 items-center justify-between px-5 py-3 md:px-9">
+      <div className="relative z-10 flex shrink-0 items-center justify-between px-5 py-3 md:px-9">
         <p className="text-sm font-medium tabular-nums text-[var(--w-muted)]">
           {t("wrapped.title", { year: payload.year })}
         </p>
@@ -294,7 +303,7 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
       {/* ─── The slide ───
           `key` on the slide, so every arrival replays the entrance animation
           and React doesn't reconcile one slide's figures into the next's. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto">
         {/* min-h-full + items-center, not h-full + justify-center: a slide
             taller than the window would be centred INTO the overflow by the
             latter, and its top would be unreachable. */}
@@ -316,7 +325,7 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
       </p>
 
       {/* ─── Controls ─── */}
-      <div className="flex shrink-0 items-center justify-center gap-2 px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-4 md:px-9">
+      <div className="relative z-10 flex shrink-0 items-center justify-center gap-2 px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-4 md:px-9">
         <ControlButton
           label={t("wrapped.previous")}
           onClick={() => goTo(index - 1)}

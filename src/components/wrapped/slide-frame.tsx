@@ -24,9 +24,17 @@ const ACCENT_VAR: Record<Accent, string> = {
   mark: "var(--w-mark)",
 };
 
-/** Staggered arrival, in reading order. One sequence, then stillness. */
+/**
+ * Staggered arrival, in reading order. One sequence, then stillness.
+ *
+ * The same delay goes out twice: as `animation-delay` for the element itself,
+ * and as `--w-delay` for anything nested inside it that has to arrive on the
+ * same beat — the figure's glyphs, which animate on their own element inside
+ * the clipping mask and so can't read the parent's delay any other way.
+ */
 export function stagger(step: number): React.CSSProperties {
-  return { animationDelay: `${step * 90}ms` };
+  const delay = `${step * 110}ms`;
+  return { ["--w-delay" as string]: delay, animationDelay: delay };
 }
 
 export function Slide({
@@ -88,8 +96,10 @@ export function Figure({
 }) {
   const { formatCurrency } = useI18n();
   // The hook runs either way — hooks can't be conditional — and its result is
-  // only read when this figure is the one meant to roll.
-  const shown = useCountUp(amount);
+  // only read when this figure is the one meant to roll. A figure that counts
+  // takes longer and starts a beat late, after the heading has landed: the
+  // pause before it moves is what makes it an arrival rather than a readout.
+  const shown = useCountUp(amount, countUp ? 1700 : 900, countUp ? 280 : 0);
   const rolling = countUp && shown !== amount;
   // Whole euros while rolling: cents ticking past at 60fps are noise, and the
   // last frame is the exact figure anyway. Truncated rather than rounded, so
@@ -101,11 +111,17 @@ export function Figure({
       className={cn(
         "wrapped-rise",
         small ? "wrapped-figure-sm" : "wrapped-figure",
+        countUp && "wrapped-figure-build",
         accent && "text-[var(--w-accent)]",
       )}
       style={stagger(step)}
+      // The glow burns off when this attribute goes, which is the real last
+      // frame of the count rather than a duration guessed to match it.
+      data-rolling={rolling ? "" : undefined}
     >
-      {formatCurrency(value, "EUR", rolling ? 0 : 2)}
+      <span className="wrapped-figure-glyphs">
+        {formatCurrency(value, "EUR", rolling ? 0 : 2)}
+      </span>
     </p>
   );
 }
@@ -153,7 +169,7 @@ export function BarRow({
           style={{
             width: `${Math.max(share * 100, 1.5)}%`,
             background: color ?? "var(--w-accent)",
-            animationDelay: `${step * 90 + 120}ms`,
+            animationDelay: `${step * 110 + 140}ms`,
           }}
         />
       </div>

@@ -421,32 +421,59 @@ one route that is explicitly a viewer rather than a working surface, every
 *control* in it (buttons, menu) stays the shadcn vocabulary, and the moment
 the user is back in the app the tokens are gone. Noted rather than hidden.
 
-**The direction, as built [impl]: "the statement, enlarged."** The first draft
-called for six duotone oklch gradients rotating per slide. That was dropped
-during implementation, for two reasons. It is the Spotify-Wrapped house style
-rather than this product's — the anti-reference in PRODUCT.md is gamified
-fintech, and rotating gradients are exactly that register. And a gradient that
-changes every slide makes colour *decorative*: the app already spends colour
-on meaning (emerald in, red out, amber attention, blue frame), and a story
-that uses it for rhythm teaches the opposite of what every other screen does.
+**The direction [impl, then revised on the user's call].** The first draft
+called for six duotone oklch gradients rotating per slide. During
+implementation that was dropped for "the statement, enlarged": one flat ink
+field for the whole story, enormous tabular figures, hairline rules that carry
+information rather than divide, and a single **semantic** accent per slide.
+The reasoning was that rotating gradients are the Spotify house style rather
+than this product's — the anti-reference in PRODUCT.md is gamified fintech —
+and that a background which changes every slide makes colour *decorative* on
+the one screen where the app already spends colour on meaning.
 
-What replaces it: **one** deep ink field for the whole story, enormous
-tabular figures, hairline rules that carry information rather than divide
-(a baseline under a figure, a tick under the month a statistics reset falls
-in), and a single **semantic** accent per slide — `--w-accent` is set on the
-slide root to whichever of the four meanings that slide is about. The rhythm
-comes from the forms changing (one figure → two columns → twelve bars → a
-ladder → a type-set name → a statement block), not from the background.
+**The user looked at the result and called it boring, and asked for the
+reference back: the build-up, the moving colour.** That is their call to make,
+and the format is on their side — a story that holds each slide for six
+seconds has to earn the six seconds, and a flat field does not. What went back
+in, and the one thing that did not:
+
+- **A moving colour field** (`wrapped-field.tsx`). Three heavily blurred
+  colour masses drifting on three different periods, a set of five arcs
+  turning at five speeds, a scrim, and film grain. Solid circles under a blur
+  rather than gradients, so the colour is a plain `background-color` that can
+  TRANSITION from one slide's accent to the next's — a gradient would need two
+  stacked copies cross-faded.
+- **A build-up to the figure.** `useCountUp` now waits a beat, then runs
+  ease-out expo over 1.7s while the glyphs climb out of a blur and an accent
+  glow burns off as the count lands. The glow is driven by a `data-rolling`
+  attribute, so it resolves on the real last frame rather than on a duration
+  guessed to match.
+- **Colour stays semantic.** This is the part of the original objection that
+  survived, and it is why the field is not a decorative palette: the room is
+  tinted by the *slide's own accent*, so money out is a red room and money
+  kept is a green one. `slideAccent()` in `slides.tsx` is the single source of
+  truth for both the field and the figure, so the two can never disagree.
+- **The field has its own four tokens** (`--w-field-*`), a darker and more
+  saturated cut of the same four hues. The accents are chosen to be read as
+  text *on* ink; a mass of one of them behind the type lands around L 0.45 and
+  leaves a white figure standing on a surface nearly as light as itself.
+  Everything that sits on the field — chips, bar tracks, hairlines — became a
+  translucent veil of light, because an opaque dark slab punches a rectangular
+  hole in the colour and reads as pasted on.
 
 Type: one enormous figure per slide (`clamp()`-scaled, `tabular-nums
 slashed-zero`), a short line above, a short line below.
 
-Motion: CSS only — `tw-animate-css` keyframes plus staggered
-`animation-delay`, a `useCountUp` hook, transform-based transitions. No
-animation library. Everything behind `prefers-reduced-motion: reduce` (via the
-existing `useMediaQuery`): figures snap, slides cross-fade. Keyframes go in
-`globals.css` beside the existing `auth-float` / `bar-wipe` blocks, which
-already carry their reduced-motion guards.
+Motion: CSS only — keyframes plus staggered `animation-delay` (carried to
+nested elements as `--w-delay`), a `useCountUp` hook, transform-based
+transitions. No animation library, and no external asset: the field's grain is
+an inline `feTurbulence` data URI, which the app's CSP allows under
+`img-src 'self' data:`. Everything is behind `prefers-reduced-motion: reduce`
+(via the existing `useMediaQuery`), and that branch keeps the colour and the
+arcs while stopping every drift, every spin and the count — a figure is the
+content, and withholding it is not a way to respect a motion preference.
+Keyframes go in `globals.css` beside the existing `auth-float` / `bar-wipe`
+blocks, which already carry their reduced-motion guards.
 
 The CSP (`next.config.ts:28`) is `img-src 'self' data: blob:` with no external
 font or script origins, so the story must be entirely self-contained. It is.

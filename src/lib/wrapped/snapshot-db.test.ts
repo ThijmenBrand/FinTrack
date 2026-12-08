@@ -15,7 +15,8 @@ import { setupTestDb } from "@/lib/test-db";
 
 const testDb = await setupTestDb("wrapped-snapshot");
 
-const { getWrapped, invalidateWrapped, refreshWrapped } = await import("./snapshot");
+const { getWrapped, refreshWrapped } = await import("./snapshot");
+const { invalidateWrapped } = await import("./invalidate");
 const { db } = await import("@/db");
 const {
   accounts,
@@ -322,17 +323,36 @@ describe("refresh", () => {
 });
 
 describe("invalidateWrapped", () => {
-  it("throws away one user's stories and leaves everyone else's", async () => {
+  /**
+   * Invalidation leaves the row and empties it — see the note on
+   * `invalidateWrapped`. So these assert on what a reader would get, not on
+   * whether a row exists: "stale" is the contract, and a test that counted
+   * rows would fail the day the tombstone was introduced without anything
+   * actually being wrong.
+   */
+  async function stale(userId = ME, year = YEAR): Promise<boolean> {
+    const [row] = await db
+      .select({ payload: wrappedSnapshots.payload })
+      .from(wrappedSnapshots)
+      .where(
+        and(
+          eq(wrappedSnapshots.userId, userId),
+          eq(wrappedSnapshots.year, year),
+        ),
+      );
+    // No row at all reads as stale too: the next open rebuilds either way.
+    return !row || row.payload === "";
+  }
+
+  it("empties one user's stories and leaves everyone else's", async () => {
     await seedYear(OTHER);
     await load();
     await load(OTHER);
 
     await invalidateWrapped([ME]);
 
-    const rows = await db
-      .select({ userId: wrappedSnapshots.userId })
-      .from(wrappedSnapshots);
-    expect(rows.map((r) => r.userId)).toEqual([OTHER]);
+    expect(await stale(ME)).toBe(true);
+    expect(await stale(OTHER)).toBe(false);
   });
 
   it("takes several users at once, for an undo that crossed a shared account", async () => {
@@ -342,10 +362,8 @@ describe("invalidateWrapped", () => {
 
     await invalidateWrapped([ME, OTHER]);
 
-    const rows = await db
-      .select({ userId: wrappedSnapshots.userId })
-      .from(wrappedSnapshots);
-    expect(rows).toHaveLength(0);
+    expect(await stale(ME)).toBe(true);
+    expect(await stale(OTHER)).toBe(true);
   });
 
   it("can be narrowed to the years that actually moved", async () => {
@@ -355,10 +373,8 @@ describe("invalidateWrapped", () => {
 
     await invalidateWrapped([ME], [2023]);
 
-    const rows = await db
-      .select({ userId: wrappedSnapshots.userId, year: wrappedSnapshots.year })
-      .from(wrappedSnapshots);
-    expect(rows.map((r) => r.year)).toEqual([YEAR]);
+    expect(await stale(ME, 2023)).toBe(true);
+    expect(await stale(ME, YEAR)).toBe(false);
   });
 
   it("does nothing when handed nothing, rather than everything", async () => {
@@ -367,9 +383,20 @@ describe("invalidateWrapped", () => {
     await invalidateWrapped([]);
     await invalidateWrapped([ME], []);
 
-    const rows = await db
-      .select({ userId: wrappedSnapshots.userId })
-      .from(wrappedSnapshots);
-    expect(rows).toHaveLength(1);
+    expect(await stale(ME)).toBe(false);
+  });
+
+  it("drops the ids a caller could not narrow, and keeps the rest", async () => {
+    // Callers reach these ids out of optional columns, and the signature
+    // takes nulls so none of them has to decide what to do with one. A null
+    // must be dropped — never widened into "everybody".
+    await seedYear(OTHER);
+    await load();
+    await load(OTHER);
+
+    await invalidateWrapped([null, undefined, "", ME]);
+
+    expect(await stale(ME)).toBe(true);
+    expect(await stale(OTHER)).toBe(false);
   });
 });
