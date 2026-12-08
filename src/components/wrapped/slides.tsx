@@ -122,7 +122,8 @@ function Months({ payload }: { payload: WrappedPayload }) {
     ? payload.months.findIndex(
         (m, i) =>
           payload.resetDate! >= m.from &&
-          (i === 11 || payload.resetDate! < payload.months[i + 1].from),
+          (i === payload.months.length - 1 ||
+            payload.resetDate! < payload.months[i + 1].from),
       )
     : -1;
 

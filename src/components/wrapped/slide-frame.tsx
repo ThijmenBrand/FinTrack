@@ -92,8 +92,10 @@ export function Figure({
   const shown = useCountUp(amount);
   const rolling = countUp && shown !== amount;
   // Whole euros while rolling: cents ticking past at 60fps are noise, and the
-  // last frame is the exact figure anyway.
-  const value = rolling ? Math.round(shown) : amount;
+  // last frame is the exact figure anyway. Truncated rather than rounded, so
+  // the roll never overshoots and steps back — €3,134 settling to €3,133.93
+  // reads as a glitch, not as a figure arriving.
+  const value = rolling ? Math.trunc(shown) : amount;
   return (
     <p
       className={cn(

@@ -64,7 +64,7 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   const [payload, setPayload] = useState(initial);
-  const [index, setIndex] = useState(0);
+  const [rawIndex, setIndex] = useState(0);
   // A story that moves on its own is the wrong default for someone who asked
   // the system for less motion: it starts held, with Play right there.
   const [stopped, setStopped] = useState(false);
@@ -73,7 +73,12 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
   const [recalculating, setRecalculating] = useState(false);
 
   const slides = useMemo(() => storyFor(payload), [payload]);
-  const current = slides[Math.min(index, slides.length - 1)];
+  // Clamped where it is read, not where it is set: Recalculate can swap in a
+  // payload with fewer slides than the one being read, and the alternative —
+  // correcting the state afterwards — is a render spent on a value that was
+  // never going to be shown.
+  const index = Math.min(rawIndex, slides.length - 1);
+  const current = slides[index];
   const isLast = index >= slides.length - 1;
 
   useStoryThemeColor();
@@ -114,11 +119,13 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
     [index, slides],
   );
 
-  // Reset the strip whenever the slide changes, including on a jump.
+  // Reset the strip whenever the slide changes, including on a jump. The last
+  // slide never advances, so its segment is painted full rather than left
+  // empty under a story that has finished.
   useEffect(() => {
     elapsed.current = 0;
-    paint(0);
-  }, [index, paint]);
+    paint(isLast ? 1 : 0);
+  }, [index, isLast, paint]);
 
   // One rAF loop drives both the advance and the strip, so the bar can never
   // promise a moment the story doesn't keep.
@@ -183,15 +190,16 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
         router.refresh();
         return;
       }
+      // No jump: the button only exists on the last slide, and the index is
+      // clamped on read, so a shorter story lands on its own final slide.
       setPayload(next);
-      goTo(slides.length - 1);
       toast.success(t("wrapped.final.recalculated"));
     } catch {
       toast.error(t("wrapped.final.recalculateFailed"));
     } finally {
       setRecalculating(false);
     }
-  }, [payload.year, router, goTo, slides.length, t]);
+  }, [payload.year, router, t]);
 
   // ─── Pointer: tap thirds, hold to pause, swipe to move ───────────────────
   const gesture = useRef<{ x: number; y: number; at: number } | null>(null);
@@ -255,12 +263,14 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
             key={id}
             className="h-0.5 flex-1 overflow-hidden rounded-full bg-[var(--w-rule)]"
           >
+            {/* No inline width: `paint` owns this element, and a width in
+                the JSX would snap the bar back to the start on every
+                unrelated re-render — pressing and holding, most visibly. */}
             <div
               ref={(el) => {
                 fills.current[i] = el;
               }}
-              className="wrapped-progress-fill h-full rounded-full bg-[var(--w-paper)]"
-              style={{ width: i < index ? "100%" : "0%" }}
+              className="wrapped-progress-fill h-full w-0 rounded-full bg-[var(--w-paper)]"
             />
           </div>
         ))}
@@ -319,11 +329,7 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
           onClick={() => setStopped((s) => !s)}
           disabled={isLast}
         >
-          {stopped || !running ? (
-            <Play className="h-5 w-5" />
-          ) : (
-            <Pause className="h-5 w-5" />
-          )}
+          {stopped ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
         </ControlButton>
         <ControlButton
           label={t("wrapped.next")}
