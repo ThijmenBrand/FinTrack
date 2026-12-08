@@ -16,7 +16,15 @@ const ME = "backfill-me";
 const OTHER = "backfill-other";
 let seq = 0;
 
-function plan(id: string, opts: { matchPattern?: string | null; matchField?: "both" | "name" | "description"; accountId?: string } = {}) {
+function plan(
+  id: string,
+  opts: {
+    matchPattern?: string | null;
+    matchField?: "both" | "name" | "description";
+    accountId?: string;
+    categoryId?: string;
+  } = {},
+) {
   return db.insert(recurringTransactions).values({
     id,
     userId: ME,
@@ -24,6 +32,7 @@ function plan(id: string, opts: { matchPattern?: string | null; matchField?: "bo
     description: "HBO Max",
     amount: -4.5,
     type: "expense",
+    categoryId: opts.categoryId ?? null,
     frequency: "monthly",
     dayOfMonth: 1,
     startDate: "2026-01-01",
@@ -41,6 +50,8 @@ async function tx(opts: {
   recurringId?: string | null;
   excludedFrom?: string | null;
   parentId?: string | null;
+  categoryId?: string | null;
+  isSplitParent?: boolean;
 }) {
   const id = `tx-${++seq}`;
   const amount = opts.amount ?? -4.5;
@@ -56,6 +67,9 @@ async function tx(opts: {
     recurringTransactionId: opts.recurringId ?? null,
     recurringExcludedPlanId: opts.excludedFrom ?? null,
     parentTransactionId: opts.parentId ?? null,
+    categoryId: opts.categoryId ?? null,
+    categorySource: opts.categoryId ? "manual" : null,
+    isSplitParent: opts.isSplitParent ?? false,
   });
   return id;
 }
@@ -72,6 +86,11 @@ beforeEach(async () => {
   await testDb.reset();
   await testDb.client.execute(
     `INSERT INTO "user" (id, name, email) VALUES ('${ME}','Me','me@test.dev'), ('${OTHER}','Other','other@test.dev')`,
+  );
+  await testDb.client.execute(
+    `INSERT INTO categories (id, user_id, name, created_at) VALUES
+       ('cat-subs','${ME}','Subscriptions','2026-01-01'),
+       ('cat-fun','${ME}','Fun','2026-01-01')`,
   );
   await testDb.client.execute(
     `INSERT INTO accounts (id, user_id, name, type, created_at, updated_at) VALUES
@@ -150,5 +169,73 @@ describe("linkMatchingTransactions", () => {
     expect(await linkOf(unlinked)).toBeNull();
     // Another plan may still claim it.
     expect(await linkMatchingTransactions("q", ME)).toEqual([unlinked]);
+  });
+});
+
+const categoryOf = async (id: string) =>
+  (
+    await testDb.client.execute({
+      sql: "SELECT category_id AS c, category_source AS s FROM transactions WHERE id = ?",
+      args: [id],
+    })
+  ).rows[0];
+
+// A plan knows its category. Creating or re-ruling one links its history
+// (above) — leaving those rows saying "Categorize" under a plan that already
+// answered that was the gap. `fillCategory` is opt-in because the rule a first
+// hand-link teaches can be undone, and that undo never touches categories.
+describe("linkMatchingTransactions — the plan's category", () => {
+  it("files the rows it links under the plan's category, as the user's own", async () => {
+    await plan("p", { matchPattern: "HBO Max", categoryId: "cat-subs" });
+    const row = await tx({});
+
+    await linkMatchingTransactions("p", ME, { fillCategory: true });
+
+    // "manual", not "rule": no rule said this, so Recalculate All must not
+    // wipe it.
+    expect(await categoryOf(row)).toMatchObject({ c: "cat-subs", s: "manual" });
+  });
+
+  it("leaves a category the user already chose", async () => {
+    await plan("p", { matchPattern: "HBO Max", categoryId: "cat-subs" });
+    const row = await tx({ categoryId: "cat-fun" });
+
+    await linkMatchingTransactions("p", ME, { fillCategory: true });
+
+    expect(await linkOf(row)).toBe("p");
+    expect(await categoryOf(row)).toMatchObject({ c: "cat-fun" });
+  });
+
+  it("skips a split parent — its slices carry the categories", async () => {
+    await plan("p", { matchPattern: "HBO Max", categoryId: "cat-subs" });
+    const parent = await tx({ isSplitParent: true });
+    const slice = await tx({ name: "Something else", parentId: parent });
+
+    await linkMatchingTransactions("p", ME, { fillCategory: true });
+
+    expect(await linkOf(parent)).toBe("p");
+    expect(await linkOf(slice)).toBe("p");
+    expect(await categoryOf(parent)).toMatchObject({ c: null });
+    expect(await categoryOf(slice)).toMatchObject({ c: null });
+  });
+
+  it("leaves categories alone when the plan has none of its own", async () => {
+    await plan("p", { matchPattern: "HBO Max" });
+    const row = await tx({});
+
+    await linkMatchingTransactions("p", ME, { fillCategory: true });
+
+    expect(await linkOf(row)).toBe("p");
+    expect(await categoryOf(row)).toMatchObject({ c: null, s: null });
+  });
+
+  it("fills nothing without the flag — the learned-rule door has an undo", async () => {
+    await plan("p", { matchPattern: "HBO Max", categoryId: "cat-subs" });
+    const row = await tx({});
+
+    await linkMatchingTransactions("p", ME);
+
+    expect(await linkOf(row)).toBe("p");
+    expect(await categoryOf(row)).toMatchObject({ c: null });
   });
 });

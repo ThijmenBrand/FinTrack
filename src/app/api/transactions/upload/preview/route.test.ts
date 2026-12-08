@@ -119,6 +119,41 @@ describe("POST /api/transactions/upload/preview", () => {
     });
   });
 
+  // A plan knows its category, so a row that lands on one shouldn't come back
+  // saying "Categorize" — the same gap PUT /api/transactions/recurring fills
+  // for a link made by hand.
+  describe("the matched plan's category", () => {
+    beforeEach(async () => {
+      await exec(
+        `INSERT INTO categories (id, user_id, name, kind, created_at)
+         VALUES ('cat-health', ?, 'Health', 'expense', ?)`,
+        [USER, now()],
+      );
+      await exec(`UPDATE recurring_transactions SET category_id = 'cat-health' WHERE id = 'plan-gym'`);
+    });
+
+    it("fills an uncategorized row's category from the plan it matched", async () => {
+      const rows = (await preview()).json.transactions as Array<Record<string, unknown>>;
+      expect(rows[2]).toMatchObject({
+        recurringTransactionId: "plan-gym",
+        categoryId: "cat-health",
+      });
+    });
+
+    it("leaves a rule's category alone — the rule is the more specific claim", async () => {
+      await exec(
+        `INSERT INTO recurring_transactions (id, user_id, account_id, description, amount, type, category_id, frequency, start_date, is_active, match_pattern, match_field, created_at)
+         VALUES ('plan-ah', ?, 'acc-check', 'Boodschappen', -25.5, 'expense', 'cat-health', 'monthly', '2026-01-01', 1, 'albert heijn', 'name', ?)`,
+        [USER, now()],
+      );
+      const rows = (await preview()).json.transactions as Array<Record<string, unknown>>;
+      expect(rows[0]).toMatchObject({
+        recurringTransactionId: "plan-ah",
+        categoryId: "cat-groceries",
+      });
+    });
+  });
+
   it("drops rows already in the account", async () => {
     await exec(
       `INSERT INTO transactions (id, user_id, account_id, date, description, amount, balance, type, created_at)
