@@ -810,6 +810,8 @@ export const nl: Record<MessageKey, string> = {
   "tx.split.unsplitConfirm": "Deze splitsing verwijderen en de oorspronkelijke transactie herstellen?",
   "tx.split.disabledPot": "Haal deze transactie eerst uit het potje voordat je hem splitst",
   "tx.split.disabledReimbursed": "Ontkoppel eerst de terugbetalingen voordat je deze transactie splitst",
+  "tx.split.lockedParts": "Delen vastgezet",
+  "tx.split.disabledChildLinked": "Een deel zit in een potje of is gekoppeld aan een terugbetaling — haal het daar eerst uit voordat je de splitsing bewerkt of opheft",
   "tx.split.childNote": "Onderdeel van een gesplitste transactie",
   "tx.split.addPart": "Deel toevoegen",
   "tx.split.removePart": "Deel verwijderen",

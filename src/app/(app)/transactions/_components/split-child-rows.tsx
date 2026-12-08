@@ -12,6 +12,7 @@ import { Split, StickyNote } from "lucide-react";
 import type { Transaction } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
 import { Amount } from "./transaction-amount";
+import { PotBadge } from "./pot-badge";
 
 /** Non-interactive category display for split children — categorizing them happens in the detail dialog. */
 function CategoryLabel({ tx }: { tx: Transaction }) {
@@ -64,6 +65,13 @@ export function SplitChildTableRows({
             <div className="flex items-center gap-1.5 border-l-2 border-muted-foreground/30 pl-4">
               <Split className="h-3 w-3 shrink-0 text-muted-foreground" />
               <span className="truncate text-muted-foreground">{child.description}</span>
+              {child.groupId && child.groupName && (
+                <PotBadge
+                  groupId={child.groupId}
+                  groupName={child.groupName}
+                  className="text-[10px] px-1.5 py-0 gap-1 shrink-0"
+                />
+              )}
               {child.notes && (
                 <TooltipProvider>
                   <Tooltip>
@@ -124,6 +132,13 @@ export function SplitChildCards({
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <CategoryLabel tx={child} />
               <span>{formatDate(child.date)}</span>
+              {child.groupId && child.groupName && (
+                <PotBadge
+                  groupId={child.groupId}
+                  groupName={child.groupName}
+                  className="text-[10px] px-1.5 py-0 gap-1 shrink-0"
+                />
+              )}
             </div>
           </div>
           <div className="shrink-0 text-right">

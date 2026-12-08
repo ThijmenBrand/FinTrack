@@ -42,7 +42,15 @@ export function SplitSection({
   autoOpen,
 }: SplitSectionProps) {
   const { t, formatCurrency } = useI18n();
-  const [editing, setEditing] = useState(!!autoOpen);
+  // Re-splitting and unsplitting both delete the current parts, so the server
+  // refuses either while a part is spoken for — in a pot (the pot would lose
+  // a member behind the user's back) or reimbursement-linked. Mirror that
+  // here, or the controls are a dead end that only answers with a toast.
+  // Read before `editing` so an `autoOpen` caller cannot walk past it either.
+  const partsSpokenFor = (transaction.splits ?? []).some(
+    (s) => !!s.groupId || s.reimbursementCount > 0,
+  );
+  const [editing, setEditing] = useState(!!autoOpen && !partsSpokenFor);
   const [rulePrompt, setRulePrompt] = useState<{ rows: SplitRow[]; totalCents: number } | null>(
     null,
   );
@@ -93,25 +101,40 @@ export function SplitSection({
             {t("tx.split.sectionTitle")}
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" className="h-7" onClick={() => setEditing(true)}>
-              <Pencil className="h-3.5 w-3.5" />
-              {t("tx.split.editButton")}
-            </Button>
-            <ConfirmDeleteButton
-              variant="text"
-              className="h-7"
-              label={t("tx.split.unsplit")}
-              confirmLabel={t("tx.split.unsplit")}
-              message={t("tx.split.unsplitConfirm")}
-              pending={unsplit.isPending}
-              onConfirm={async () => {
-                try {
-                  await unsplit.mutateAsync(transaction.id);
-                } catch {
-                  // Announced by the mutation cache's onError (see QueryProvider).
-                }
-              }}
-            />
+            {partsSpokenFor ? (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-block text-xs text-muted-foreground px-2">
+                      {t("tx.split.lockedParts")}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{t("tx.split.disabledChildLinked")}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : (
+              <>
+                <Button variant="ghost" size="sm" className="h-7" onClick={() => setEditing(true)}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  {t("tx.split.editButton")}
+                </Button>
+                <ConfirmDeleteButton
+                  variant="text"
+                  className="h-7"
+                  label={t("tx.split.unsplit")}
+                  confirmLabel={t("tx.split.unsplit")}
+                  message={t("tx.split.unsplitConfirm")}
+                  pending={unsplit.isPending}
+                  onConfirm={async () => {
+                    try {
+                      await unsplit.mutateAsync(transaction.id);
+                    } catch {
+                      // Announced by the mutation cache's onError (see QueryProvider).
+                    }
+                  }}
+                />
+              </>
+            )}
           </div>
         </div>
         <div className="space-y-1.5">

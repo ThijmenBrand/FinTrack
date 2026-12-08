@@ -69,6 +69,10 @@ export async function GET(request: NextRequest) {
     const nearDate = searchParams.get("nearDate");
     const nearAmountRaw = searchParams.get("nearAmount");
     const nearAmount = nearAmountRaw ? Number(nearAmountRaw) : null;
+    // Pickers that hand a single row to something (a pot, a reimbursement)
+    // ask for the flat view: split children as rows of their own, wrapper
+    // parents gone. See `splitVisibility` below.
+    const flattenSplits = searchParams.get("flattenSplits") === "true";
 
     // Account/date scope, shared by the list filters and the pot-net totals
     // below. Kept separate from the row-level filters (type, category, search)
@@ -186,13 +190,19 @@ export async function GET(request: NextRequest) {
     // restriction; the totals below deliberately don't (children must still
     // count there, the parent wrapper must not).
     //
-    // Exception: the reimbursement picker (`nearDate`/`nearAmount` ranking, or
-    // `reimbursesExpenseId` to list what's already linked) needs individual
-    // split children as candidate rows — a split can be a reimbursed expense
-    // (spec parity), so the picker must be able to offer one. Swap to hiding
-    // just the pure-wrapper parents instead of every child.
-    const isPickerMode = Boolean(nearDate) || Boolean(reimbursesExpenseId);
-    const splitVisibility = isPickerMode
+    // Exception: a few reads are about the parts, not the shopping trip, and
+    // swap to hiding just the pure-wrapper parents instead of every child.
+    //   - the reimbursement picker (`nearDate`/`nearAmount` ranking, or
+    //     `reimbursesExpenseId` to list what's already linked): a split can be
+    //     a reimbursed expense (spec parity), so it must be offerable.
+    //   - `flattenSplits` (the pot picker): a part joins a pot on its own,
+    //     while its parent, a pure wrapper, cannot.
+    //   - a `groupId` filter (the list narrowed to one pot): only parts are
+    //     ever in the pot, so keeping to top-level rows would show none of
+    //     them while the pot's totals counted them.
+    const flatSplitRows =
+      Boolean(nearDate) || Boolean(reimbursesExpenseId) || flattenSplits || Boolean(groupId);
+    const splitVisibility = flatSplitRows
       ? eq(transactions.isSplitParent, false)
       : isNull(transactions.parentTransactionId);
     const whereClause = and(...conditions, splitVisibility);

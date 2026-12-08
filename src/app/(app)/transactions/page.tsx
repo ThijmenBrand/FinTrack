@@ -946,6 +946,9 @@ function TransactionsPage() {
           selectedTagIds={bulkTagIds}
           accountId={bulkAccountId}
           canAddToPot={pots.length > 0 && selectedOnPage.some((t) => !t.groupId)}
+          // Split parts reach this list once it is narrowed to a pot of
+          // theirs; the delete endpoint refuses a batch holding one.
+          canDelete={selectedOnPage.every((t) => !t.parentTransactionId)}
           canReimburse={selectedOnPage.some((t) => t.type === "income")}
           categorizePending={bulkCategorize.isPending}
           tagPending={bulkTag.isPending}

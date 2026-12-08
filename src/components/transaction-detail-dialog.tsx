@@ -42,6 +42,8 @@ import { useCategories } from "@/hooks/use-categories";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useSubCategories } from "@/hooks/use-budgets";
 import { useUndoTransfer, type UndoneCounterpart } from "@/hooks/use-transactions";
+import { usePots, useAddToPot, useRemoveFromPot } from "@/hooks/use-pots";
+import { PotPicker } from "@/components/pot-picker";
 import { NotesEditor } from "@/components/notes-editor";
 import { TagPicker } from "@/components/tag-picker";
 import { TransactionAttachments } from "@/components/attachment-strip";
@@ -86,6 +88,9 @@ export function TransactionDetailDialog({
   // category can be narrowed to here.
   const { data: subCategories = [] } = useSubCategories(transaction?.accountId);
   const { data: accounts = [] } = useAccounts();
+  const { data: pots = [] } = usePots();
+  const addToPot = useAddToPot();
+  const removeFromPot = useRemoveFromPot();
   const undoTransfer = useUndoTransfer();
   // The far legs the last undo rewrote. They live on another account and lost
   // their category with the pairing, so they are shown here to be recategorized
@@ -137,6 +142,13 @@ export function TransactionDetailDialog({
   // has run, this row is no longer a transfer whatever the prop still says.
   const isTransfer = tx.type === "internal_transfer" && undone.length === 0;
   const isReimbursement = tx.type === "reimbursement";
+  // Adding to a pot is a plain overwrite of the row's pot, so moving between
+  // pots needs no removal first; clearing is the only call that does.
+  const handlePotSelect = (potId: string | null) => {
+    if (potId === tx.groupId) return;
+    if (potId) addToPot.mutate({ potId, transactionId: tx.id });
+    else if (tx.groupId) removeFromPot.mutate({ potId: tx.groupId, transactionId: tx.id });
+  };
   const hasReimbursements = tx.reimbursementCount > 0;
   const typeInfo = isTransfer
     ? TYPE_BADGES.internal_transfer
@@ -351,14 +363,38 @@ export function TransactionDetailDialog({
             <UndoneCounterpartRow key={leg.id} leg={leg} />
           ))}
 
-          {tx.groupName && (
+          {/* The only place a split part can be put in a pot: its row in the
+              list carries no menu, and the pot's own picker is a different
+              screen. A split parent gets the plain badge instead — the pot
+              endpoint refuses a wrapper, so there is nothing to pick here,
+              but a row that somehow holds a pot must still say so. */}
+          {(tx.groupName || (!readOnly && !tx.isSplitParent)) && (
             <div className="flex items-center gap-3">
               <Package className="h-4 w-4 text-muted-foreground shrink-0" />
               <span className="text-muted-foreground w-20 shrink-0">{t("txDetail.pot")}</span>
-              <Badge variant="outline" className="text-xs gap-1">
-                <Package className="h-3 w-3" />
-                {tx.groupName}
-              </Badge>
+              {readOnly || tx.isSplitParent ? (
+                <Badge variant="outline" className="text-xs gap-1">
+                  <Package className="h-3 w-3" />
+                  {tx.groupName}
+                </Badge>
+              ) : (
+                <PotPicker
+                  pots={pots}
+                  currentId={tx.groupId}
+                  onSelect={handlePotSelect}
+                  trigger={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1.5 text-xs font-normal"
+                      aria-haspopup="listbox"
+                    >
+                      <Package className="h-3 w-3" />
+                      {tx.groupName ?? t("tx.row.addToPot")}
+                    </Button>
+                  }
+                />
+              )}
             </div>
           )}
 

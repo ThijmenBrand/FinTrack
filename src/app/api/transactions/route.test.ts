@@ -249,6 +249,31 @@ describe("GET /api/transactions — split parents", () => {
     expect(ids).toEqual(["tx-normal", "tx-parent"]);
   });
 
+  it("flattenSplits (the pot picker) offers split children as candidate rows and hides the parent wrapper", async () => {
+    const body = await (await get("accountId=acc-private&flattenSplits=true")).json();
+    const ids = body.data.map((r: { id: string }) => r.id).sort();
+    // A child joins a pot on its own; the parent is a wrapper the pot
+    // endpoint refuses, so the picker must not offer it.
+    expect(ids).toEqual(["tx-child-a", "tx-child-b", "tx-normal"]);
+  });
+
+  it("lists a potted split child when the list is narrowed to that pot", async () => {
+    await testDb.client.execute({
+      sql: `INSERT INTO transaction_groups (id, user_id, name, created_at)
+            VALUES ('pot-split', ?, 'Ski trip', ?)`,
+      args: [OWNER, new Date().toISOString()],
+    });
+    await testDb.client.execute(
+      "UPDATE transactions SET group_id = 'pot-split' WHERE id = 'tx-child-a'",
+    );
+
+    const body = await (await get("accountId=acc-private&groupId=pot-split")).json();
+    // Without the flat view this comes back empty: the one member of the pot
+    // is a child, which the top-level list hides.
+    expect(body.data.map((r: { id: string }) => r.id)).toEqual(["tx-child-a"]);
+    expect(body.data[0].groupName).toBe("Ski trip");
+  });
+
   it("nearDate/nearAmount (the reimbursement picker) offers split children as candidate rows and hides the parent wrapper", async () => {
     const body = await (
       await get("accountId=acc-private&nearDate=2026-08-12&nearAmount=40")

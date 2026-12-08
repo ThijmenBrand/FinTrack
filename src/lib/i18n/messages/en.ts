@@ -827,6 +827,8 @@ export const en = {
   "tx.split.unsplitConfirm": "Remove this split and restore the original transaction?",
   "tx.split.disabledPot": "Remove this transaction from its pot before splitting it",
   "tx.split.disabledReimbursed": "Unlink its reimbursements before splitting this transaction",
+  "tx.split.lockedParts": "Parts locked",
+  "tx.split.disabledChildLinked": "A part is in a pot or linked to a reimbursement — take it out before you edit or undo the split",
   "tx.split.childNote": "Part of a split transaction",
   "tx.split.addPart": "Add part",
   "tx.split.removePart": "Remove part",
