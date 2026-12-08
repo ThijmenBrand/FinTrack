@@ -92,6 +92,7 @@ export async function classifyRows(
       description: recurringTransactions.description,
       amount: recurringTransactions.amount,
       type: recurringTransactions.type,
+      categoryId: recurringTransactions.categoryId,
       isActive: recurringTransactions.isActive,
       matchPattern: recurringTransactions.matchPattern,
       matchField: recurringTransactions.matchField,
@@ -153,9 +154,16 @@ export async function classifyRows(
         { accountId, amount, name, description },
         recurringPlans,
       );
-      if (recurringTransactionId) {
-        recurringDescription =
-          recurringById.get(recurringTransactionId)?.description ?? null;
+      const plan = recurringTransactionId
+        ? recurringById.get(recurringTransactionId)
+        : undefined;
+      if (plan) {
+        recurringDescription = plan.description;
+        // The plan already answers "which category" — a row that lands on one
+        // shouldn't still come back saying "Categorize". Same fill the
+        // hand-made link does (PUT /api/transactions/recurring), and only the
+        // gap: a rule's category is the more specific claim and stays.
+        if (!categoryId && plan.categoryId) categoryId = plan.categoryId;
       }
     }
 
