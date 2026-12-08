@@ -59,7 +59,14 @@ function useStoryThemeColor() {
   }, []);
 }
 
-export function WrappedStory({ initial }: { initial: WrappedPayload }) {
+export function WrappedStory({
+  initial,
+  displayName,
+}: {
+  initial: WrappedPayload;
+  /** From the session, not from the payload — see the note at the call. */
+  displayName: string;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -191,9 +198,12 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
         router.refresh();
         return;
       }
-      // No jump: the button only exists on the last slide, and the index is
-      // clamped on read, so a shorter story lands on its own final slide.
+      // Recalculate only exists on the last slide, so that is where the
+      // person still is. A shorter story is handled by the clamp on read; a
+      // LONGER one is not — without this they would be left standing on a
+      // middle slide with the story running again under them.
       setPayload(next);
+      setIndex(storyFor(next).length - 1);
       toast.success(t("wrapped.final.recalculated"));
     } catch {
       toast.error(t("wrapped.final.recalculateFailed"));
@@ -206,17 +216,30 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
   const gesture = useRef<{ x: number; y: number; at: number } | null>(null);
   const holdTimer = useRef<number | null>(null);
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest("button, a")) return;
-    gesture.current = { x: e.clientX, y: e.clientY, at: performance.now() };
-    holdTimer.current = window.setTimeout(() => setHeld(true), HOLD_MS);
-  };
-
-  const endGesture = (e: React.PointerEvent) => {
+  /** One place that cancels a pending hold, so a timer can't outlive it. */
+  const clearHold = useCallback(() => {
     if (holdTimer.current !== null) {
       clearTimeout(holdTimer.current);
       holdTimer.current = null;
     }
+  }, []);
+
+  // A second pointer going down before the first came up — a second finger,
+  // or a pointerup the browser swallowed — would otherwise strand the first
+  // timer, and the story would pause with nothing holding it.
+  const onPointerDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("button, a")) return;
+    clearHold();
+    gesture.current = { x: e.clientX, y: e.clientY, at: performance.now() };
+    holdTimer.current = window.setTimeout(() => setHeld(true), HOLD_MS);
+  };
+
+  // And a pointer still down when the story is closed: the callback would
+  // fire into an unmounted component.
+  useEffect(() => clearHold, [clearHold]);
+
+  const endGesture = (e: React.PointerEvent) => {
+    clearHold();
     setHeld(false);
     const start = gesture.current;
     gesture.current = null;
@@ -311,6 +334,7 @@ export function WrappedStory({ initial }: { initial: WrappedPayload }) {
           <SlideView
             id={current}
             payload={payload}
+            displayName={displayName}
             onRecalculate={recalculate}
             recalculating={recalculating}
           />

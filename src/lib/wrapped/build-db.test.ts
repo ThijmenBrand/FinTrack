@@ -108,7 +108,7 @@ async function fillToEligible(
 
 /** Build for `ME` with calendar months, on a fixed "now" inside 2025. */
 const build = (year = YEAR, startDay = 1) =>
-  buildWrapped(ME, year, startDay, "Bob", new Date("2025-06-01T12:00:00Z"));
+  buildWrapped(ME, year, startDay, new Date("2025-06-01T12:00:00Z"));
 
 beforeEach(async () => {
   await testDb.reset();
@@ -354,14 +354,18 @@ describe("categories", () => {
     expect(r.categories.find((c) => c.categoryId === "cat-fun")).toBeUndefined();
   });
 
-  it("labels an uncategorized bucket rather than leaving it blank", async () => {
+  it("keeps the uncategorized bucket, and leaves naming it to the viewer", async () => {
+    // The bucket must be THERE — dropping it would make the shares lie. Its
+    // name must NOT be, because the payload outlives the request that built
+    // it and the word belongs in the reader's language, not the builder's.
     await fillToEligible();
 
     const r = await build();
     if (r.status !== "ready") throw new Error("expected a story");
 
     const none = r.categories.find((c) => c.categoryId === null);
-    expect(none?.name).toBe("Uncategorized");
+    expect(none).toBeDefined();
+    expect(none?.name).toBeNull();
     expect(none?.share).toBeCloseTo(1, 5);
   });
 });

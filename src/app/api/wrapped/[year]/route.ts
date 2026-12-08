@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api-errors";
-import { getCurrentSession, withUser } from "@/lib/auth";
+import { withUser } from "@/lib/auth";
 import { loadWrapped } from "@/lib/wrapped/service";
 import { parseYear } from "@/lib/wrapped/year";
 
@@ -22,12 +22,7 @@ export async function GET(
     // silently answering about a different year would be worse than saying no.
     if (year === null) return apiError("wrapped.notFound", 404);
 
-    const session = await getCurrentSession();
-    const payload = await loadWrapped(
-      userId,
-      year,
-      session?.user?.name || "",
-    );
+    const payload = await loadWrapped(userId, year);
     return NextResponse.json(payload);
   }, "Failed to load your year in money");
 }

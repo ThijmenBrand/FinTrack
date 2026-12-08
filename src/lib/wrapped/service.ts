@@ -15,12 +15,11 @@ import type { WrappedResult } from "./types";
 export async function loadWrapped(
   userId: string,
   year: number,
-  displayName: string,
   opts: { refresh?: boolean } = {},
 ): Promise<WrappedResult> {
   const prefs = await getUserPreferences(userId);
   const startDay = clampStartDay(prefs.financialMonthStartDay);
   return opts.refresh
-    ? refreshWrapped(userId, year, startDay, displayName)
-    : getWrapped(userId, year, startDay, displayName);
+    ? refreshWrapped(userId, year, startDay)
+    : getWrapped(userId, year, startDay);
 }

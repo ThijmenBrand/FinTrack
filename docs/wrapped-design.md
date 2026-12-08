@@ -136,7 +136,12 @@ changed". Three layered mechanisms, now with an honest account of each.
 sum(amount) + max(created_at), which left a `type` flip and a within-year
 `date` move completely invisible — each of which can move a headline figure by
 a whole transaction's amount, not "cents". Two more aggregates ride along on
-the *same* scan for free:
+the *same* scan for free.
+
+**The start day is in the prefix [impl].** `financialMonthStartDay` decides
+what a "year" even IS. Move it and every boundary moves, which can leave the
+same rows summing to the same totals over a window that is no longer the one
+the story claims. It costs nothing to put it in the string.
 
 ```sql
 SELECT COUNT(*),
@@ -161,26 +166,71 @@ plan's amount touches no transaction row at all) and `transaction_groups` (pot
 category). Both get `COUNT(*) + SUM(amount)` / `COUNT(*) + MAX(created_at)`,
 batched alongside.
 
-**What still slips through, stated plainly:** a **re-categorisation** of an
-existing row between two existing categories, a **reimbursement link**, and a
-**pot assignment**. Each moves a per-category figure by one transaction's
-amount. Bulk re-categorisation — by far the common case — is covered by
-mechanism 2; a single-row edit waits for the TTL. A sixth signal over
-`category_id` was considered and rejected: SQLite has no hash function, and
-every cheap proxy (length sums, first-character codepoint sums) is a
-collision-prone hack that would read as precision it doesn't have.
+**Plans need more than their amount [impl].** What a plan costs in a year is
+its amount times how often it runs, over the part of the year it was live
+for — so `monthly → weekly` quadruples the cost and moves the amount not at
+all, and an end date or the on/off switch can take a plan out of the year
+entirely. Two more sums over the same scan carry the frequency, kind, day of
+month and active flag (`shapeSum`) and the start/end dates (`spanSum`). This
+is why `POST`/`PUT`/`DELETE /api/recurring` need no explicit invalidation.
 
-**2. Explicit invalidation at the bulk choke points [rev].**
-`invalidateWrapped(userIds, years)` deletes the affected rows. The first
-draft named three; two were wrong. The verified set:
+**What the scan cannot see, stated plainly:** a **re-categorisation** of an
+existing row between two existing categories, a **reimbursement link**, a
+**pot assignment**, and a **category renamed or recoloured**. Each moves a
+figure the story shows without moving a count, a sum, a type or a date. A
+sixth signal over `category_id` was considered and rejected: SQLite has no
+hash function, and every cheap proxy (length sums, first-character codepoint
+sums) is a collision-prone hack that would read as precision it doesn't have.
+All four are handled by mechanism 2 instead — **[impl]** the first draft left
+single-row edits to the TTL, and the code review was right that that is the
+case a person is most likely to hit: you fix one transaction's category,
+reopen the story, and it still shows the old one.
+
+**2. Explicit invalidation at every write the scan can't see [impl].**
+`src/lib/wrapped/invalidate.ts`, its own module because `commit.ts` calls it
+and also runs inside the bank-sync worker — one esbuild bundle, and
+`snapshot.ts` reaches for `@sentry/nextjs`.
+
+**It marks rather than deletes [impl].** Deleting the row loses a race the
+fingerprint cannot referee: a read that started before the write is still
+building, and it stores a payload made from pre-change data under a
+fingerprint that — for exactly the edits this exists to catch — never moved.
+The next read finds it fresh and serves it for the whole TTL. Stamping the
+row with an empty payload and a new `generated_at` leaves something for
+`write()`'s fence to reject, and an empty payload reads exactly like a missing
+one. It doesn't close the window when there was no row to stamp, but then
+nothing stale was being served either.
+
+**Three entry points**, so a caller never has to work out who can see a row:
+`invalidateWrapped(userIds, years?)`; `invalidateWrappedForTransactions(ids,
+alsoUsers?)`, which resolves each row's owner *and* every accepted member of
+its account in one join, because a row keeps its owner's `user_id` however
+many people read it; and `invalidateWrappedForUserAndPeers(userId)`, the blunt
+one, for writes that change something the story reads but name no row — a
+category renamed, a pot's target moved.
+
+The verified set (the first draft named three; two were wrong):
 
 | Path | File |
 |---|---|
 | CSV import **and** bank-sync commit (they share it) | `src/lib/import/commit.ts` |
-| Import-batch undo — `DELETE /api/import-batches?id=…`, **not** `/[id]` | `src/app/api/import-batches/route.ts:38` |
+| Import-batch undo — `DELETE /api/import-batches?id=…`, **not** `/[id]` | `src/app/api/import-batches/route.ts` |
 | "Recalculate All" | `src/app/api/categories/rules/reapply/route.ts` |
-| Creating a rule with *apply to existing* | `src/app/api/categories/rules/route.ts:78` |
-| Editing a rule with *apply to existing* | `src/app/api/categories/rules/route.ts:149` |
+| Creating or editing a rule with *apply to existing* | `src/app/api/categories/rules/route.ts` |
+| Re-categorising rows (up to 500 at a time) **[impl]** | `src/app/api/transactions/categorize/route.ts` |
+| Renaming, recolouring or deleting a category **[impl]** | `src/app/api/categories/route.ts` |
+| Adding or removing a statistics reset **[impl]** | `src/app/api/stat-resets/route.ts` |
+| Moving a row into or out of a pot **[impl]** | `src/app/api/pots/transactions/route.ts` |
+| Creating, editing, deleting or funding a pot **[impl]** | `src/app/api/pots/route.ts`, `pots/allocate/route.ts` |
+| Linking or unlinking a reimbursement **[impl]** | `src/app/api/transactions/reimburse/route.ts` |
+| Linking a row to a recurring plan **[impl]** | `src/app/api/transactions/recurring/route.ts` |
+| Undoing a learned rule **[impl]** | `src/app/api/recurring/[id]/undo-learned-rule/route.ts` |
+| Splitting and unsplitting **[impl]** | `src/app/api/transactions/[id]/split/route.ts` |
+
+Not wired, deliberately, each with its reason recorded in the coverage test:
+`POST`/`DELETE /api/transactions` (moves `count` and `amountSum`),
+`/api/recurring` (moves the plan fingerprint), `/api/transactions/notes` and
+`/api/budgets*` (the story reads neither).
 
 Two constraints on the helper:
 
@@ -192,8 +242,24 @@ Two constraints on the helper:
   (`import-batches/route.ts:80-113`), so that user's snapshot is stale too.
   That path passes every distinct `user_id` it touched.
 
-Still deliberately *not* wired into every single-row write: spreading
-invalidation across forty call sites is how it silently stops being called.
+**On "spreading it across forty call sites is how it stops being called"
+[impl].** That was the first draft's reason for not wiring the single-row
+writes, and the risk is real — but the conclusion was wrong, because the cost
+of being wrong falls on the person who just corrected their own data. Three
+chokepoints were investigated and rejected first: `assertTenantScoped` is a
+textual regex and cannot say *which* user a statement touches; `withUser`
+never sees the request, so it cannot tell a GET from a PUT, and invalidating
+on GET would defeat the cache entirely; and no `updated_at` column exists on
+any of the four tables.
+
+What answers the risk instead is a test, not a chokepoint:
+`src/lib/wrapped/invalidation-coverage.test.ts` walks every `route.ts` under
+`src/app/api`, finds the ones that write to `transactions`, `categories`,
+`transaction_groups` or `recurring_transactions`, and fails unless each is
+either wired or exempt **with a written reason**. A new route that
+re-categorises rows cannot be merged silently; a route that stops writing
+can't be left in the list; and a route listed as wired that no longer calls an
+invalidator fails too, so an orphaned import can't read as coverage.
 
 **3. TTL.** 6 hours for the current financial year, 30 days for a closed one.
 
@@ -278,7 +344,7 @@ All parameterised; `sql.raw` is banned by `CLAUDE.md` and by an ESLint rule.
 | 1 | income, expense, net, txCount | `directSummaryQuery` + floored pot spend added on top (`totalExpensesWithPots`) |
 | 2 | per financial month | **signed, unfloored** pot deltas, like `dailyPotQuery` (§1.1) |
 | 3 | per category | `directCategoryExpenses` — expenses **net of income booked to the same category**, floored per category over the range |
-| 4 | per category per month | each cell clamped at 0, like `monthlyCategoryTotals` |
+| 4 | ~~per category per month~~ **[impl: not built]** | Designed for a stacked month×category slide that was cut — no slide reads it, so no query computes it. Mirror `monthlyCategoryTotals` (cells clamped at 0) if it ever comes back. |
 | 5 | top merchants | **`GROUP BY lower(trim(description))`, `MIN(description)` as the label, gross `sum(effectiveExpenseAmount())`, `type = 'expense'`, `group_id IS NULL`** **[rev]** |
 | 6 | per weekday | derived from the same rows as #2 |
 | 7 | largest single expense | `effectiveExpenseAmount()`, `group_id IS NULL` |
@@ -622,7 +688,7 @@ already uses.
 | `effectiveExpenseAmount()` silently stops netting under an alias | Called out in §3.1; the reconciliation test would catch it |
 | An aliased/forgotten `user_id` | The tenant tripwire throws on first run |
 | Auto-advancing carousel is an a11y trap | Pause, stops on focus/hover, full keyboard path, text equivalents |
-| First open slow on a big year | One batched round trip; snapshot makes it once-per-TTL; skeleton under Suspense |
+| First open slow on a big year | Two round trips in parallel — the stored row and the fingerprint's three batched aggregates — then a build only on a miss; snapshot makes it once-per-TTL; `app/wrapped/[year]/loading.tsx` holds the ink field while it runs **[impl]** |
 | Payload drifts from its type | `payloadVersion` + a narrow typed reader; parse failure rebuilds once and reports, never loops |
 
 ---

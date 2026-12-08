@@ -1,6 +1,17 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accountMembers, transactions, wrappedSnapshots } from "@/db/schema";
+import {
+  accountMembers,
+  accounts,
+  transactions,
+  wrappedSnapshots,
+} from "@/db/schema";
+
+/** An accepted, un-revoked membership. The only kind that can read. */
+const LIVE_MEMBERSHIP = and(
+  sql`${accountMembers.acceptedAt} IS NOT NULL`,
+  sql`${accountMembers.revokedAt} IS NULL`,
+);
 
 /**
  * An id a caller may or may not have. Callers reach for these out of rows and
@@ -94,11 +105,7 @@ export async function invalidateWrappedForTransactions(
     .from(transactions)
     .leftJoin(
       accountMembers,
-      and(
-        eq(accountMembers.accountId, transactions.accountId),
-        sql`${accountMembers.acceptedAt} IS NOT NULL`,
-        sql`${accountMembers.revokedAt} IS NULL`,
-      ),
+      and(eq(accountMembers.accountId, transactions.accountId), LIVE_MEMBERSHIP),
     )
     .where(inArray(transactions.id, ids));
 
@@ -126,18 +133,60 @@ export async function invalidateWrappedForAccounts(
     return;
   }
 
+  // From `accounts`, not from `account_members`: an account with nobody
+  // invited to it has no membership rows at all, and selecting only members
+  // would quietly invalidate nothing for the person who owns it.
   const rows = await db
-    .select({ userId: accountMembers.userId })
-    .from(accountMembers)
+    .select({
+      ownerId: accounts.userId,
+      memberId: accountMembers.userId,
+    })
+    .from(accounts)
+    .leftJoin(
+      accountMembers,
+      and(eq(accountMembers.accountId, accounts.id), LIVE_MEMBERSHIP),
+    )
+    .where(inArray(accounts.id, ids));
+
+  const touched = new Set<string>(alsoUsers.filter(present));
+  for (const row of rows) {
+    touched.add(row.ownerId);
+    if (present(row.memberId)) touched.add(row.memberId);
+  }
+  await invalidateWrapped([...touched]);
+}
+
+/**
+ * This person and everyone they share a book with.
+ *
+ * The blunt one, for writes that change something the story reads but that
+ * name no row and no account: a category renamed, a pot's target moved, a
+ * recurring plan added. Those touch whatever happens to point at them, and
+ * working out exactly what would cost more than the rebuild it saves.
+ *
+ * "Share a book with" runs in both directions on purpose — the accounts this
+ * person owns, and the accounts they have been invited into — because
+ * `visibleTransactions` widens reads both ways and a story on either side can
+ * be showing the thing that just moved.
+ */
+export async function invalidateWrappedForUserAndPeers(
+  userId: MaybeId,
+): Promise<void> {
+  if (!present(userId)) return;
+
+  const visible = await db
+    .selectDistinct({ id: accounts.id })
+    .from(accounts)
+    .leftJoin(
+      accountMembers,
+      and(eq(accountMembers.accountId, accounts.id), LIVE_MEMBERSHIP),
+    )
     .where(
-      and(
-        inArray(accountMembers.accountId, ids),
-        sql`${accountMembers.acceptedAt} IS NOT NULL`,
-        sql`${accountMembers.revokedAt} IS NULL`,
-      ),
+      or(eq(accounts.userId, userId), eq(accountMembers.userId, userId)),
     );
 
-  await invalidateWrapped([
-    ...new Set([...alsoUsers, ...rows.map((r) => r.userId)].filter(present)),
-  ]);
+  await invalidateWrappedForAccounts(
+    visible.map((a) => a.id),
+    [userId],
+  );
 }

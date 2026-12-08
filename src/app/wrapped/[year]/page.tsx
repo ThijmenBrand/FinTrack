@@ -46,12 +46,16 @@ export default async function WrappedYearPage({
   const year = parseYear(raw);
   if (year === null) notFound();
 
-  const result = await loadWrapped(session.userId, year, session.displayName);
+  const result = await loadWrapped(session.userId, year);
 
   return (
     <>
       {result.status === "ready" ? (
-        <WrappedStory initial={result} />
+        // The name comes from the session on every open, not from the stored
+        // payload: a story is good for up to thirty days, and someone who
+        // renames themselves should not be greeted by their old name for a
+        // month.
+        <WrappedStory initial={result} displayName={session.displayName} />
       ) : (
         <WrappedEmpty result={result} />
       )}

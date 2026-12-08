@@ -15,7 +15,7 @@
  * and no backfill, which is the whole reason the payload is a JSON blob and
  * not a set of columns.
  */
-export const WRAPPED_PAYLOAD_VERSION = 1;
+export const WRAPPED_PAYLOAD_VERSION = 2;
 
 /** A story needs material: below these, there is nothing worth telling. */
 export const MIN_TRANSACTIONS = 25;
@@ -55,7 +55,13 @@ export interface WrappedMonth {
 
 export interface WrappedCategory {
   categoryId: string | null;
-  name: string;
+  /**
+   * `null` for the bucket with no category. NOT the word "Uncategorized":
+   * the payload is written once and read for up to thirty days, by someone
+   * whose language the builder has no business guessing. The viewer says it,
+   * in theirs.
+   */
+  name: string | null;
   color: string;
   total: number;
   count: number;
@@ -107,7 +113,8 @@ export interface WrappedComparison {
   /** The category that moved most in euros, either direction. */
   biggestMover: {
     categoryId: string | null;
-    name: string;
+    /** `null` for the bucket with no category — see `WrappedCategory`. */
+    name: string | null;
     color: string;
     delta: number;
   } | null;
@@ -123,8 +130,6 @@ export interface WrappedPayload {
   to: string;
   /** Shown on the final card, so a lagging figure explains itself. */
   generatedAt: string;
-  /** Display name of the person the story is about. */
-  name: string;
   totals: WrappedTotals;
   months: WrappedMonth[];
   categories: WrappedCategory[];
@@ -175,6 +180,12 @@ export function isWrappedResult(value: unknown): value is WrappedResult {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   if (typeof v.version !== "number" || typeof v.year !== "number") return false;
+  // The version has to MATCH, not merely be a number. This guard is what
+  // stands between a payload written by an older build and a viewer that
+  // reads fields it no longer has — the shape check below passes happily on
+  // a v1 payload, and the slides then render a story missing whatever v2
+  // added.
+  if (v.version !== WRAPPED_PAYLOAD_VERSION) return false;
   if (v.status === "insufficient") return true;
   if (v.status !== "ready") return false;
   return (

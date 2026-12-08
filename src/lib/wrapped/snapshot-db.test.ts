@@ -64,9 +64,14 @@ async function seedYear(userId = ME, year = YEAR) {
 }
 
 const load = (userId = ME, year = YEAR, now = NOW) =>
-  getWrapped(userId, year, 1, "Bob", now);
+  getWrapped(userId, year, 1, now);
 
-/** Replace the stored payload's name, so a cached read is recognisable. */
+/**
+ * Replace the stored payload's build stamp, so a cached read is
+ * recognisable. The stamp is only ever compared, never parsed, so a word
+ * does the job — and the TTL reads the row's own `generated_at` COLUMN
+ * rather than this field, so tampering here cannot move it.
+ */
 async function tamper(userId: string, year: number, marker: string) {
   const [row] = await db
     .select({ payload: wrappedSnapshots.payload })
@@ -74,7 +79,7 @@ async function tamper(userId: string, year: number, marker: string) {
     .where(
       and(eq(wrappedSnapshots.userId, userId), eq(wrappedSnapshots.year, year)),
     );
-  const payload = { ...JSON.parse(row.payload), name: marker };
+  const payload = { ...JSON.parse(row.payload), generatedAt: marker };
   await db
     .update(wrappedSnapshots)
     .set({ payload: JSON.stringify(payload) })
@@ -83,8 +88,11 @@ async function tamper(userId: string, year: number, marker: string) {
     );
 }
 
-const nameOf = (r: Awaited<ReturnType<typeof load>>) =>
-  r.status === "ready" ? r.name : null;
+const stampOf = (r: Awaited<ReturnType<typeof load>>) =>
+  r.status === "ready" ? r.generatedAt : null;
+
+/** What a story built at `at` stamps itself with — i.e. "this was rebuilt". */
+const builtAt = (at: Date) => at.toISOString();
 
 beforeEach(async () => {
   await testDb.reset();
@@ -110,7 +118,7 @@ describe("serving from the snapshot", () => {
     await load();
     await tamper(ME, YEAR, "FROM-SNAPSHOT");
 
-    expect(nameOf(await load())).toBe("FROM-SNAPSHOT");
+    expect(stampOf(await load())).toBe("FROM-SNAPSHOT");
   });
 
   it("writes exactly one row per user and year", async () => {
@@ -129,7 +137,7 @@ describe("serving from the snapshot", () => {
     await load();
     await tamper(ME, YEAR, "MINE");
 
-    expect(nameOf(await load(OTHER))).toBe("Bob");
+    expect(stampOf(await load(OTHER))).toBe(builtAt(NOW));
   });
 });
 
@@ -139,7 +147,7 @@ describe("what makes it stale", () => {
     await tamper(ME, YEAR, "STALE");
     await tx(-500, { id: "new" });
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds when an amount changes", async () => {
@@ -150,7 +158,7 @@ describe("what makes it stale", () => {
       .set({ amount: -999 })
       .where(and(eq(transactions.id, `${ME}-${YEAR}-0`), eq(transactions.userId, ME)));
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds when a row's TYPE flips", async () => {
@@ -163,7 +171,7 @@ describe("what makes it stale", () => {
       .set({ type: "internal_transfer" })
       .where(and(eq(transactions.id, `${ME}-${YEAR}-0`), eq(transactions.userId, ME)));
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds when a row MOVES within the year", async () => {
@@ -176,7 +184,7 @@ describe("what makes it stale", () => {
       .set({ date: `${YEAR}-12-01` })
       .where(and(eq(transactions.id, `${ME}-${YEAR}-0`), eq(transactions.userId, ME)));
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds when the PREVIOUS year changes", async () => {
@@ -186,7 +194,7 @@ describe("what makes it stale", () => {
     await tamper(ME, YEAR, "STALE");
     await tx(-400, { id: "last-year", date: `${YEAR - 1}-05-01` });
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds when a recurring plan's amount changes", async () => {
@@ -215,7 +223,7 @@ describe("what makes it stale", () => {
         ),
       );
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds when a pot's category changes", async () => {
@@ -237,7 +245,7 @@ describe("what makes it stale", () => {
         ),
       );
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds when the payload version moves on", async () => {
@@ -248,7 +256,7 @@ describe("what makes it stale", () => {
       .set({ payloadVersion: 0 })
       .where(eq(wrappedSnapshots.userId, ME));
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 
   it("rebuilds a stored payload this build cannot read", async () => {
@@ -258,7 +266,7 @@ describe("what makes it stale", () => {
       .set({ payload: "not json at all" })
       .where(eq(wrappedSnapshots.userId, ME));
 
-    expect(nameOf(await load())).toBe("Bob");
+    expect(stampOf(await load())).toBe(builtAt(NOW));
   });
 });
 
@@ -268,7 +276,7 @@ describe("the TTL", () => {
     await tamper(ME, YEAR, "STILL-GOOD");
 
     const aWeekLater = new Date(NOW.getTime() + 7 * 24 * 3600_000);
-    expect(nameOf(await load(ME, YEAR, aWeekLater))).toBe("STILL-GOOD");
+    expect(stampOf(await load(ME, YEAR, aWeekLater))).toBe("STILL-GOOD");
   });
 
   it("gives up on a closed year after a month", async () => {
@@ -276,7 +284,7 @@ describe("the TTL", () => {
     await tamper(ME, YEAR, "TOO-OLD");
 
     const later = new Date(NOW.getTime() + 31 * 24 * 3600_000);
-    expect(nameOf(await load(ME, YEAR, later))).toBe("Bob");
+    expect(stampOf(await load(ME, YEAR, later))).toBe(builtAt(later));
   });
 
   it("holds a live year for only hours", async () => {
@@ -286,10 +294,10 @@ describe("the TTL", () => {
     await tamper(ME, 2025, "FRESH");
 
     const soon = new Date(NOW.getTime() + 60 * 60_000);
-    expect(nameOf(await load(ME, 2025, soon))).toBe("FRESH");
+    expect(stampOf(await load(ME, 2025, soon))).toBe("FRESH");
 
     const tomorrow = new Date(NOW.getTime() + 25 * 3600_000);
-    expect(nameOf(await load(ME, 2025, tomorrow))).toBe("Bob");
+    expect(stampOf(await load(ME, 2025, tomorrow))).toBe(builtAt(tomorrow));
   });
 });
 
@@ -300,14 +308,14 @@ describe("the conditional upsert", () => {
     // fingerprint could land beside the winner's payload — the one state the
     // fingerprint exists to rule out.
     const later = new Date(NOW.getTime() + 60_000);
-    await refreshWrapped(ME, YEAR, 1, "NEWER", later);
-    await refreshWrapped(ME, YEAR, 1, "OLDER", NOW);
+    await refreshWrapped(ME, YEAR, 1, later);
+    await refreshWrapped(ME, YEAR, 1, NOW);
 
     const [row] = await db
       .select({ payload: wrappedSnapshots.payload })
       .from(wrappedSnapshots)
       .where(eq(wrappedSnapshots.userId, ME));
-    expect(JSON.parse(row.payload).name).toBe("NEWER");
+    expect(JSON.parse(row.payload).generatedAt).toBe(builtAt(later));
   });
 });
 
@@ -316,9 +324,10 @@ describe("refresh", () => {
     await load();
     await tamper(ME, YEAR, "STALE");
 
-    const r = await refreshWrapped(ME, YEAR, 1, "Bob", new Date(NOW.getTime() + 1000));
+    const at = new Date(NOW.getTime() + 1000);
+    const r = await refreshWrapped(ME, YEAR, 1, at);
 
-    expect(nameOf(r)).toBe("Bob");
+    expect(stampOf(r)).toBe(builtAt(at));
   });
 });
 

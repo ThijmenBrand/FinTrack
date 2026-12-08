@@ -22,7 +22,6 @@ function payload(over: Partial<WrappedPayload> = {}): WrappedPayload {
     from: "2024-01-01",
     to: "2024-12-31",
     generatedAt: "2025-01-02T10:00:00.000Z",
-    name: "Bob",
     totals: { income: 30000, expenses: 24000, net: 6000, txCount: 400 },
     months: Array.from({ length: 12 }, (_, monthIndex) => ({
       monthIndex,

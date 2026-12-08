@@ -19,8 +19,13 @@ import { visibleTransactions } from "@/lib/account-access";
  *    would notice, and it can move income or expenses by the row's full value.
  *  - a DATE moved inside the year      → `dateSum`. Same: invisible to count,
  *    sum and created_at, but it moves every month slide and superlative.
+
  *  - a recurring plan's amount         → `planSum` (touches no transaction row
  *    at all, so the transactions scan alone could never see it)
+ *  - a plan's FREQUENCY, kind, day, start/end date or on/off switch
+ *                                      → `planShape` / `planSpan`. What a
+ *    plan costs in a year is its amount times how often it runs over the part
+ *    of the year it was live for, and the amount alone moves for none of it.
  *  - a pot added, removed or recategorised → `potCount` / `potNewest`
  *
  * NOT caught — and waiting for the TTL or a bulk invalidation:
@@ -79,6 +84,24 @@ export function sidecarFingerprintQuery(userId: string) {
       count: sql<number>`COUNT(*)`,
       amountSum: sql<number>`COALESCE(ROUND(SUM(${recurringTransactions.amount}), 2), 0)`,
       newest: sql<string>`COALESCE(MAX(${recurringTransactions.createdAt}), '')`,
+      // What a plan COSTS in a year is its amount times how often it runs,
+      // over the part of the year it was live for. Amount alone misses all
+      // of that: monthly → weekly quadruples the yearly cost and moves the
+      // amount not at all, and switching a plan off or giving it an end date
+      // can take it out of the year entirely.
+      shapeSum: sql<number>`COALESCE(SUM(
+        (CASE ${recurringTransactions.frequency}
+           WHEN 'weekly' THEN 1 WHEN 'biweekly' THEN 2
+           WHEN 'monthly' THEN 3 WHEN 'yearly' THEN 4 ELSE 5 END) * 1000
+        + (CASE ${recurringTransactions.type}
+             WHEN 'income' THEN 1 WHEN 'expense' THEN 2 ELSE 3 END) * 100
+        + COALESCE(${recurringTransactions.dayOfMonth}, 0)
+        + CASE WHEN ${recurringTransactions.isActive} THEN 50 ELSE 0 END
+      ), 0)`,
+      spanSum: sql<number>`COALESCE(SUM(
+        CAST(REPLACE(${recurringTransactions.startDate}, '-', '') AS INTEGER)
+        + COALESCE(CAST(REPLACE(${recurringTransactions.endDate}, '-', '') AS INTEGER), 0)
+      ), 0)`,
     })
     .from(recurringTransactions)
     .where(sql`${recurringTransactions.userId} = ${userId}`);
@@ -104,20 +127,41 @@ type MainRow = {
   typeSum: number;
   dateSum: number;
 };
-type PlanRow = { count: number; amountSum: number; newest: string };
+type PlanRow = {
+  count: number;
+  amountSum: number;
+  newest: string;
+  shapeSum: number;
+  spanSum: number;
+};
 type PotRow = { count: number; newest: string; categories: number };
 
-/** Fold the three aggregate rows into the string stored on the snapshot. */
+/**
+ * Fold the three aggregate rows into the string stored on the snapshot.
+ *
+ * `startDay` rides in the prefix because it decides what a "year" even IS:
+ * move the financial month and every boundary moves with it, which can leave
+ * the same rows summing to the same totals over a window that is no longer
+ * the one the story claims. Cheap, and it makes the whole class impossible.
+ */
 export function formatFingerprint(
   main: MainRow | undefined,
   plans: PlanRow | undefined,
   pots: PotRow | undefined,
+  startDay: number,
 ): string {
   const m = main ?? { count: 0, amountSum: 0, newest: "", typeSum: 0, dateSum: 0 };
-  const p = plans ?? { count: 0, amountSum: 0, newest: "" };
+  const p = plans ?? {
+    count: 0,
+    amountSum: 0,
+    newest: "",
+    shapeSum: 0,
+    spanSum: 0,
+  };
   const g = pots ?? { count: 0, newest: "", categories: 0 };
   return [
-    "v1",
+    "v2",
+    startDay,
     m.count,
     m.amountSum,
     m.newest,
@@ -126,6 +170,8 @@ export function formatFingerprint(
     p.count,
     p.amountSum,
     p.newest,
+    p.shapeSum,
+    p.spanSum,
     g.count,
     g.newest,
     g.categories,

@@ -59,7 +59,6 @@ export async function buildWrapped(
   userId: string,
   year: number,
   startDay: number,
-  displayName: string,
   now: Date = new Date(),
 ): Promise<WrappedResult> {
   const slots = getFinancialYearMonths(year, startDay);
@@ -385,7 +384,9 @@ export async function buildWrapped(
   const labelOf = (categoryId: string | null) => {
     const meta = categoryId ? labels.get(categoryId) : undefined;
     return {
-      name: meta?.name ?? "Uncategorized",
+      // Null, not a word: the viewer names the no-category bucket, in the
+      // reader's own language. See `WrappedCategory`.
+      name: meta?.name ?? null,
       color: meta?.color ?? UNCATEGORIZED_COLOR,
     };
   };
@@ -422,18 +423,27 @@ export async function buildWrapped(
   let mover: WrappedCategory | null = null;
   let moverDelta = 0;
   if (hasPrevious && !resetBlocksComparison) {
-    for (const c of byCategory.values()) {
-      if (c.total <= 0) continue;
-      const key = c.categoryId ?? "none";
-      const delta = c.total - (prevByCategory.get(key) ?? 0);
+    // Over the UNION of both years, not just this one. A category someone
+    // spent on every month last year and not once this year is the biggest
+    // move a year can contain, and it has no row in `byCategory` at all —
+    // walking only this year's categories could never find it, and would
+    // instead name whichever category merely grew the most.
+    for (const key of new Set([...byCategory.keys(), ...prevByCategory.keys()])) {
+      const now = byCategory.get(key);
+      const total = now && now.total > 0 ? now.total : 0;
+      const was = prevByCategory.get(key) ?? 0;
+      // Zero on both sides isn't a move; it's a category neither year used.
+      if (total <= 0 && was <= 0) continue;
+      const delta = total - was;
       if (Math.abs(delta) > Math.abs(moverDelta)) {
         moverDelta = delta;
+        const categoryId = now ? now.categoryId : key === "none" ? null : key;
         mover = {
-          categoryId: c.categoryId,
-          ...labelOf(c.categoryId),
-          total: cents(c.total),
-          count: c.count,
-          share: expenses > 0 ? c.total / expenses : 0,
+          categoryId,
+          ...labelOf(categoryId),
+          total: cents(total),
+          count: now?.count ?? 0,
+          share: expenses > 0 ? total / expenses : 0,
         };
       }
     }
@@ -480,7 +490,6 @@ export async function buildWrapped(
     from,
     to,
     generatedAt: now.toISOString(),
-    name: displayName,
     totals: {
       income: cents(income),
       expenses: cents(expenses),

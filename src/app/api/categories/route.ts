@@ -19,6 +19,7 @@ import { logDataEvent } from "@/lib/audit";
 import { deletePotCategories } from "@/lib/pot-budget-db";
 import { isHexColor, validateName, MAX_ICON_LENGTH } from "@/lib/validation";
 import type { CategoryKind } from "@/types/api";
+import { invalidateWrappedForUserAndPeers } from "@/lib/wrapped/invalidate";
 
 // Allowlist for the `kind` enum — CLAUDE.md requires validating enum-like
 // query/body params against an explicit list before they touch a query.
@@ -215,6 +216,10 @@ export async function PUT(request: NextRequest) {
       details: { name },
     });
 
+    // The story bakes the category's name and colour into its payload, and
+    // a rename moves neither a sum nor a date.
+    await invalidateWrappedForUserAndPeers(userId);
+
     return NextResponse.json(updated);
   }, "Failed to update category");
 }
@@ -360,6 +365,8 @@ export async function DELETE(request: NextRequest) {
     for (const { id } of deleted) {
       logDataEvent({ userId, action: "category_delete", targetId: id, targetType: "category" });
     }
+
+    await invalidateWrappedForUserAndPeers(userId);
 
     return NextResponse.json({ success: true, deleted: deleted.length });
   }, "Failed to delete categories");

@@ -51,7 +51,7 @@ async function currentFingerprint(
     sidecar.plans,
     sidecar.pots,
   ]);
-  return formatFingerprint(main[0], plans[0], pots[0]);
+  return formatFingerprint(main[0], plans[0], pots[0], startDay);
 }
 
 async function write(
@@ -92,11 +92,10 @@ async function rebuild(
   userId: string,
   year: number,
   startDay: number,
-  displayName: string,
   now: Date,
 ): Promise<WrappedResult> {
   const fingerprint = await currentFingerprint(userId, year, startDay);
-  const payload = await buildWrapped(userId, year, startDay, displayName, now);
+  const payload = await buildWrapped(userId, year, startDay, now);
   await write(userId, year, payload, fingerprint, now.toISOString());
   return payload;
 }
@@ -109,7 +108,6 @@ export async function getWrapped(
   userId: string,
   year: number,
   startDay: number,
-  displayName: string,
   now: Date = new Date(),
 ): Promise<WrappedResult> {
   const [rows, fingerprint] = await Promise.all([
@@ -148,7 +146,7 @@ export async function getWrapped(
     });
   }
 
-  const payload = await buildWrapped(userId, year, startDay, displayName, now);
+  const payload = await buildWrapped(userId, year, startDay, now);
   await write(userId, year, payload, fingerprint, now.toISOString());
   return payload;
 }
@@ -158,10 +156,9 @@ export async function refreshWrapped(
   userId: string,
   year: number,
   startDay: number,
-  displayName: string,
   now: Date = new Date(),
 ): Promise<WrappedResult> {
-  return rebuild(userId, year, startDay, displayName, now);
+  return rebuild(userId, year, startDay, now);
 }
 
 function parsePayload(raw: string): WrappedResult | null {

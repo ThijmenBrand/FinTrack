@@ -124,7 +124,6 @@ describe("eligibleYears", () => {
       ME,
       years[0],
       1,
-      "Bob",
       new Date("2025-06-01T12:00:00Z"),
     );
 

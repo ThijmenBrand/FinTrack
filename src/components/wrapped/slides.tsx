@@ -31,6 +31,17 @@ import {
  * slides is carried by colour or by shape alone.
  */
 
+/**
+ * What to call a category on screen.
+ *
+ * The payload stores `null` for the bucket with no category rather than a
+ * word, because it is written once and read for up to thirty days by someone
+ * whose language the builder never sees. The name is said here instead.
+ */
+function categoryLabel(name: string | null, t: I18n["t"]): string {
+  return name ?? t("common.uncategorized");
+}
+
 /** The month a financial-month start date falls in, in the user's language. */
 function monthName(i18n: I18n, from: string): string {
   return i18n.formatMonthYear(from);
@@ -41,7 +52,13 @@ function monthInitial(i18n: I18n, from: string): string {
   return i18n.formatMonthShort(from).charAt(0).toUpperCase();
 }
 
-function Opening({ payload }: { payload: WrappedPayload }) {
+function Opening({
+  payload,
+  displayName,
+}: {
+  payload: WrappedPayload;
+  displayName: string;
+}) {
   const { t, formatNumber } = useI18n();
   return (
     <Slide heading={t("wrapped.opening.eyebrow")}>
@@ -58,9 +75,9 @@ function Opening({ payload }: { payload: WrappedPayload }) {
         className="wrapped-rise max-w-[32ch] text-lg leading-snug md:text-xl"
         style={stagger(3)}
       >
-        {payload.name
+        {displayName
           ? t("wrapped.opening.body", {
-              name: payload.name,
+              name: displayName,
               count: formatNumber(payload.totals.txCount),
               year: payload.year,
             })
@@ -223,7 +240,7 @@ function Categories({ payload }: { payload: WrappedPayload }) {
       caption={
         top
           ? t("wrapped.categories.body", {
-              name: top.name,
+              name: categoryLabel(top.name, t),
               pct: Math.round(top.share * 100),
             })
           : undefined
@@ -233,7 +250,7 @@ function Categories({ payload }: { payload: WrappedPayload }) {
         {payload.categories.map((c, i) => (
           <BarRow
             key={c.categoryId ?? "none"}
-            label={c.name}
+            label={categoryLabel(c.name, t)}
             amount={formatCurrency(c.total)}
             share={top && top.total > 0 ? c.total / top.total : 0}
             color={c.color}
@@ -463,11 +480,11 @@ function Compare({ payload }: { payload: WrappedPayload }) {
         c.biggestMover
           ? c.biggestMover.delta > 0
             ? t("wrapped.compare.moverUp", {
-                name: c.biggestMover.name,
+                name: categoryLabel(c.biggestMover.name, t),
                 amount: formatCurrency(Math.abs(c.biggestMover.delta)),
               })
             : t("wrapped.compare.moverDown", {
-                name: c.biggestMover.name,
+                name: categoryLabel(c.biggestMover.name, t),
                 amount: formatCurrency(Math.abs(c.biggestMover.delta)),
               })
           : undefined
@@ -516,7 +533,9 @@ function Final({
       label: t("wrapped.final.transactions"),
       value: formatNumber(payload.totals.txCount),
     },
-    ...(top ? [{ label: t("wrapped.final.topCategory"), value: top.name }] : []),
+    ...(top
+      ? [{ label: t("wrapped.final.topCategory"), value: categoryLabel(top.name, t) }]
+      : []),
   ];
 
   return (
@@ -598,17 +617,19 @@ export function slideAccent(
 export function SlideView({
   id,
   payload,
+  displayName,
   onRecalculate,
   recalculating,
 }: {
   id: WrappedSlideId;
   payload: WrappedPayload;
+  displayName: string;
   onRecalculate: () => void;
   recalculating: boolean;
 }) {
   switch (id) {
     case "opening":
-      return <Opening payload={payload} />;
+      return <Opening payload={payload} displayName={displayName} />;
     case "flow":
       return <Flow payload={payload} />;
     case "months":
