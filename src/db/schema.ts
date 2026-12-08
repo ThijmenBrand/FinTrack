@@ -1576,6 +1576,52 @@ export const notifications = sqliteTable("notifications", {
   index("idx_notifications_created").on(table.createdAt),
 ]);
 
+// ─── Wrapped snapshots ───────────────────────────────────────────────────────
+// One finished "year in money" story per (user, financial year), kept whole so
+// opening it is one read instead of ten aggregates. See docs/wrapped-design.md.
+//
+// `payload` is JSON rather than columns on purpose: it is a rendered story,
+// not a fact table — nothing queries inside it, and the only read is "give me
+// this user's 2026", which the unique index below serves.
+//
+// Derived, never authored. Every row can be thrown away and rebuilt from the
+// transactions it was summed from, which is exactly what a fingerprint or
+// version mismatch does.
+export const wrappedSnapshots = sqliteTable("wrapped_snapshots", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  // The VIEWING user, not an account owner: a shared account's rows appear in
+  // both people's stories, each built through their own visibility, so the two
+  // snapshots are genuinely different documents.
+  //
+  // The cascade is declared but not relied on — hosted libsql doesn't
+  // guarantee `foreign_keys=ON`, like everywhere else in this file. The admin
+  // user-delete path sweeps this table by hand.
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  // Financial year, named after the calendar year its first financial month
+  // starts in (see @/lib/financial-year).
+  year: integer("year").notNull(),
+  // Bumped when the payload SHAPE changes. A snapshot written by an older
+  // build is ignored and rebuilt, so adding a slide needs no migration and no
+  // backfill.
+  payloadVersion: integer("payload_version").notNull(),
+  payload: text("payload").notNull(),
+  // Cheap signature of the rows this payload was summed from. A mismatch
+  // rebuilds. See @/lib/wrapped/fingerprint for what it does and doesn't
+  // catch — it is a change detector, not a hash.
+  fingerprint: text("fingerprint").notNull(),
+  // When the story was computed. Drives the TTL, is shown to the user on the
+  // final card, and fences the upsert so a slow build can't overwrite a newer
+  // snapshot with its own stale fingerprint.
+  generatedAt: text("generated_at").notNull(),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  uniqueIndex("idx_wrapped_snapshots_user_year").on(table.userId, table.year),
+]);
+
 // ─── Type Exports ────────────────────────────────────────────────────────────
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
@@ -1619,3 +1665,4 @@ export type BankAccountLink = typeof bankAccountLinks.$inferSelect;
 export type PushSubscription = typeof pushSubscriptions.$inferSelect;
 export type NotificationPreference = typeof notificationPreferences.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
+export type WrappedSnapshot = typeof wrappedSnapshots.$inferSelect;

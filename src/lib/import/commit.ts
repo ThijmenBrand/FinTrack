@@ -12,6 +12,7 @@ import {
   type Account,
 } from "@/db/schema";
 import { eq, and, lt, gte, lte, inArray, isNull, isNotNull } from "drizzle-orm";
+import { invalidateWrapped } from "@/lib/wrapped/snapshot";
 import {
   detectTransfers,
   loadTransferCategories,
@@ -868,6 +869,14 @@ export async function commitImport(opts: CommitImportOptions): Promise<CommitImp
   // importer working on a shared account must not rewrite valuations in a
   // space that is not theirs.
   await recomputeDerivedAccounts(db, ownerId);
+
+  // Whole years of figures just moved, so any stored Wrapped story built from
+  // them is wrong. Both the owner's and the importer's: on a shared account
+  // the rows carry the owner's user_id, but they appear in the importer's
+  // story too (they can see the account). Not year-scoped — an import can
+  // carry rows from any year, and finding out which would cost a query to
+  // save a rebuild that is already lazy.
+  await invalidateWrapped([ownerId, userId]);
 
   return {
     ok: true,

@@ -7,6 +7,7 @@ import { applyRuleToTransactions } from "@/lib/apply-rule";
 import { loadTransferCategories } from "@/lib/detect-transfers";
 import { applySplitRulesToExisting } from "@/lib/split-rules";
 import { excludeSplitParents } from "@/lib/split-sql";
+import { invalidateWrapped } from "@/lib/wrapped/snapshot";
 
 /**
  * POST /api/categories/rules/reapply
@@ -86,6 +87,11 @@ export async function POST() {
           eq(transactions.userId, userId),
         ),
       );
+
+    // Recalculate All is precisely the bulk re-categorisation a Wrapped
+    // fingerprint cannot see: it moves categories without touching a count, an
+    // amount or a date. Throw the stories away so the next open rebuilds them.
+    await invalidateWrapped([userId]);
 
     const uncategorized = uncategorizedResult[0]?.count || 0;
 

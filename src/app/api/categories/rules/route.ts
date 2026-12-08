@@ -5,6 +5,7 @@ import { categoryRules, categories } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { validatePattern, isMatchType, isMatchField } from "@/lib/validation";
+import { invalidateWrapped } from "@/lib/wrapped/snapshot";
 
 async function userOwnsCategory(userId: string, categoryId: string): Promise<boolean> {
   const [row] = await db
@@ -82,6 +83,9 @@ export async function POST(request: NextRequest) {
         matchField: cleanMatchField,
         userId,
       });
+      // A rule applied to existing rows re-categorises in bulk, which no
+      // Wrapped fingerprint can see — count, amount and date all stay put.
+      if (applied > 0) await invalidateWrapped([userId]);
     }
 
     return NextResponse.json({ success: true, ruleId: id, applied }, { status: 201 });
@@ -153,6 +157,8 @@ export async function PUT(request: NextRequest) {
         matchField: updated.matchField,
         userId,
       });
+      // As in POST: a bulk re-categorisation the fingerprint is blind to.
+      if (applied > 0) await invalidateWrapped([userId]);
     }
 
     return NextResponse.json({ ...updated, applied });

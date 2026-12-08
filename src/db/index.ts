@@ -44,6 +44,7 @@ const TENANT_TABLES = [
   "push_subscriptions",
   "notification_preferences",
   "notifications",
+  "wrapped_snapshots",
 ];
 
 const TENANT_RE = new RegExp(`\\b(${TENANT_TABLES.join("|")})\\b`, "i");

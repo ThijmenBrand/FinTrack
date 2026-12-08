@@ -334,3 +334,112 @@
     animation: none !important;
   }
 }
+
+/* ─── Wrapped: the year-in-review story ────────────────────────────────────
+   A full-screen viewer, not a working surface, so it brings its own field
+   rather than following the app theme — a half-dark story reads as a bug.
+   Tokens are scoped to .wrapped so nothing leaks into the app's own system.
+
+   The look is the app's own vocabulary enlarged: a deep ink field, figures in
+   tabular numerals, and hairline rules that carry information (a baseline, a
+   zero line, a month tick) rather than decorate. Colour stays semantic —
+   emerald is money in, red is money out, amber is attention — so a slide
+   never invents a meaning the rest of the app doesn't use. */
+.wrapped {
+  --w-ink: oklch(0.12 0.02 250);
+  --w-ink-raised: oklch(0.17 0.025 250);
+  --w-paper: oklch(0.97 0.01 240);
+  --w-muted: oklch(0.64 0.02 240);
+  --w-rule: oklch(0.32 0.02 250);
+  --w-in: oklch(0.74 0.16 155);
+  --w-out: oklch(0.68 0.19 25);
+  --w-mark: oklch(0.82 0.14 75);
+  --w-blue: oklch(0.68 0.17 250);
+  /* Whichever of the four a slide is about. Set per slide. */
+  --w-accent: var(--w-blue);
+
+  background: var(--w-ink);
+  color: var(--w-paper);
+}
+
+/* The slide is a measured column, centred in the field — on a wide screen a
+   full-bleed story leaves half the window empty and reads as a layout fault,
+   and a line of body text 1200px long is unreadable either way. The column is
+   also what the display type is sized against: `cqi`, not `vw`, so a figure
+   can never grow past the column holding it. */
+.wrapped-slide {
+  container-type: inline-size;
+}
+
+/* The display figure: the one loud thing on a slide. */
+.wrapped-figure {
+  font-size: clamp(2.75rem, 13cqi, 7rem);
+  line-height: 0.92;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+.wrapped-figure-sm {
+  font-size: clamp(1.5rem, 7cqi, 2.75rem);
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+/* One orchestrated entrance per slide: the pieces arrive in reading order,
+   once, and then the slide is still. */
+@keyframes wrapped-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes wrapped-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes wrapped-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes wrapped-rule {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+.wrapped-rise {
+  animation: wrapped-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wrapped-grow-x {
+  transform-origin: left center;
+  animation: wrapped-grow-x 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wrapped-grow-y {
+  transform-origin: bottom center;
+  animation: wrapped-grow-y 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wrapped-rule-in {
+  animation: wrapped-rule 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The progress strip fills in real time; the engine drives its width, so the
+   bar and the advance can never disagree about where the slide is. */
+.wrapped-progress-fill {
+  transition: width 120ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-rise,
+  .wrapped-grow-x,
+  .wrapped-grow-y,
+  .wrapped-rule-in {
+    animation: none;
+  }
+  .wrapped-progress-fill {
+    transition: none;
+  }
+}

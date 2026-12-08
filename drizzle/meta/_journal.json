@@ -309,6 +309,13 @@
       "when": 1795372413875,
       "tag": "0043_transaction_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1796751672459,
+      "tag": "0044_wrapped_snapshots",
+      "breakpoints": true
     }
   ]
 }
