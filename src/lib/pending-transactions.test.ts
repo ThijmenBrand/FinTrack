@@ -94,6 +94,30 @@ describe("replacePendingForLink", () => {
     expect(await stored()).toEqual([]);
   });
 
+  it("replaces the account's whole set, whichever link wrote it", async () => {
+    // What a relinked bank account leaves behind: rows for this account
+    // carrying an older link id. A delete scoped to the current link would
+    // step over them, while the insert still collides with them — so they
+    // would sit on the page until they expired two days later.
+    const seen = new Date().toISOString();
+    await db.insert(pendingTransactions).values({
+      userId: OWNER,
+      accountId: "acc-1",
+      linkId: "link-2",
+      externalId: "pdng:ref:written-by-the-old-link",
+      date: "2026-09-06",
+      description: "No longer reported",
+      amount: -5,
+      firstSeenAt: seen,
+      lastSeenAt: seen,
+      createdAt: seen,
+    });
+
+    await replace([hofer]);
+
+    expect((await stored()).map((r) => r.externalId)).toEqual(["pdng:ref:p1"]);
+  });
+
   it("takes a revised amount but keeps when the entry first appeared", async () => {
     await replace([hofer], "2026-09-07T10:00:00.000Z");
     // A fuel hold settling lower, a tip added: a pending amount is not final.

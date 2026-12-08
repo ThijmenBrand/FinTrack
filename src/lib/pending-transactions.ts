@@ -70,6 +70,13 @@ export function visiblePending(userId: string) {
  * One transaction, so a crash can never leave a half-replaced set on screen.
  * The same pass sweeps the user's expired rows — anything no link reports on
  * any more, whichever of them stopped.
+ *
+ * Scoped by ACCOUNT, not by link, to match the unique index this upserts
+ * against: a bank account that is unlinked and linked again comes back with a
+ * new link id, and rows the old one wrote would survive a delete scoped to
+ * the new link while still colliding with it on insert. One account has at
+ * most one link (`bank_account_links.account_id` is unique), so there is no
+ * second link whose rows this could take with it.
  */
 export async function replacePendingForLink(input: {
   userId: string;
@@ -87,7 +94,7 @@ export async function replacePendingForLink(input: {
       .where(
         and(
           eq(pendingTransactions.userId, input.userId),
-          eq(pendingTransactions.linkId, input.linkId),
+          eq(pendingTransactions.accountId, input.accountId),
           ids.length ? notInArray(pendingTransactions.externalId, ids) : undefined,
         ),
       )
@@ -140,6 +147,13 @@ export async function replacePendingForLink(input: {
 }
 
 /**
+ * Most pending rows one read will return. Each link is already capped as it
+ * is fetched; this bounds the whole page across however many accounts the
+ * user can see, so one answer stays something a browser can draw.
+ */
+const MAX_PENDING_READ = 500;
+
+/**
  * What to show as pending, newest first. Expired rows are filtered here as
  * well as swept on sync: a link whose worker stopped running must go quiet by
  * itself rather than leave yesterday's guesses on the page forever.
@@ -173,7 +187,8 @@ export async function pendingForUser(
           : undefined,
       ),
     )
-    .orderBy(desc(pendingTransactions.date), desc(pendingTransactions.firstSeenAt));
+    .orderBy(desc(pendingTransactions.date), desc(pendingTransactions.firstSeenAt))
+    .limit(MAX_PENDING_READ);
 }
 
 /**

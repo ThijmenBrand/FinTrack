@@ -38,6 +38,13 @@ const MAX_PENDING_PAGES = 5;
 /** A pending entry dated further ahead than this is junk, not a plan. */
 const MAX_PENDING_FUTURE_DAYS = 30;
 
+/**
+ * Most pending entries one account may show. A real account has a handful;
+ * this is only here so a bank that answers the PDNG filter with thousands of
+ * entries can't fill the table or the page behind it.
+ */
+const MAX_PENDING_ROWS = 200;
+
 const shiftDays = (iso: string, days: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -170,26 +177,26 @@ export const syncLinkHandler: Handler<"bank.sync_link"> = async (payload, ctx) =
 
     // ── Pending entries ─────────────────────────────────────────────────
     // A second pass over the same endpoint for what the bank has authorised
-    // but not booked. Done AFTER the import is committed, and allowed to come
-    // back empty: a good number of banks answer the PDNG filter with an error
-    // or with nothing at all, and an account whose bank doesn't offer them
-    // simply never shows a pending row. Booked money is the part that must
-    // not be put at risk by this.
-    const pending = await fetchPending(client, link, account.currency, today, psu).catch((err) => {
-      // A dead consent is still worth surfacing, exactly as the balance read
-      // does — everything else is this feature failing quietly, by design.
-      if (err instanceof JobError && err.kind === "user_action") throw err;
-      return null;
-    });
-    if (pending) {
-      await replacePendingForLink({
-        userId: ctx.userId,
-        accountId: account.id,
-        linkId: link.id,
-        rows: pending.rows,
-        now,
-      });
-    }
+    // but not booked. It runs AFTER the import is committed and swallows
+    // every failure, including a dead consent: a good number of banks answer
+    // the PDNG filter with an error or with nothing at all, and an account
+    // whose bank doesn't offer them simply never shows a pending row.
+    //
+    // Swallowing all of it matters more than it looks. The rows are already
+    // written by now, and throwing here would skip the audit entry and the
+    // notification for an import that did land — which the retry can't put
+    // right, because it dedupes those same rows away and imports nothing. The
+    // booked fetch runs first and is the authoritative one: a consent that
+    // really is dead fails there, before anything is committed.
+    const pendingShown = await syncPending({
+      client,
+      link,
+      account,
+      userId: ctx.userId,
+      today,
+      now,
+      psu,
+    }).catch(() => null);
 
     logDataEvent({
       userId: ctx.userId,
@@ -205,8 +212,8 @@ export const syncLinkHandler: Handler<"bank.sync_link"> = async (payload, ctx) =
         skippedPending: skipped.status,
         skippedCurrency: skipped.currency,
         skippedInvalid: skipped.invalid,
-        // null when the bank gave us no pending ledger to read at all.
-        pendingShown: pending ? pending.rows.length : null,
+        // null when the bank gave us no pending ledger we could read.
+        pendingShown,
         attended: !!psu,
       },
     });
@@ -223,6 +230,33 @@ function maxDate(a: string, b: string): string {
 }
 
 /**
+ * Read the bank's current pending ledger for one link and make the stored set
+ * match it. Returns how many entries are now showing.
+ *
+ * Every call site treats a throw from here as "this bank has no pending
+ * ledger"; see the caller for why that has to hold even for a dead consent.
+ */
+async function syncPending(input: {
+  client: ReturnType<typeof clientFor>;
+  link: { id: string; externalUid: string; syncFrom: string };
+  account: { id: string; currency: string };
+  userId: string;
+  today: string;
+  now: string;
+  psu: PsuHeaders | undefined;
+}): Promise<number> {
+  const rows = await fetchPending(input.client, input.link, input.account.currency, input.today, input.psu);
+  await replacePendingForLink({
+    userId: input.userId,
+    accountId: input.account.id,
+    linkId: input.link.id,
+    rows,
+    now: input.now,
+  });
+  return rows.length;
+}
+
+/**
  * The bank's current pending ledger for one link, normalised and bounded.
  *
  * Only a fortnight back (an authorisation still unbooked after that is stuck,
@@ -231,6 +265,11 @@ function maxDate(a: string, b: string): string {
  * there because a pending entry is legitimately dated ahead — "planned for
  * tomorrow" — and a bank sending 2099 would otherwise sit at the top of the
  * list until it expired.
+ *
+ * MAX_PENDING_ROWS is the ceiling on all of it. This is bank data, so it is
+ * untrusted: the pages alone would admit 25,000 entries, and every one of
+ * them would be a row stored, sent to the browser and drawn above the table.
+ * Newest first, because that is the end of the list anyone reads.
  */
 async function fetchPending(
   client: ReturnType<typeof clientFor>,
@@ -238,7 +277,7 @@ async function fetchPending(
   currency: string,
   today: string,
   psu: PsuHeaders | undefined,
-): Promise<{ rows: NormalizedBankRow[] }> {
+): Promise<NormalizedBankRow[]> {
   const dateFrom = maxDate(link.syncFrom, shiftDays(today, -PENDING_LOOKBACK_DAYS));
   const raw: EbTransaction[] = [];
   let continuationKey: string | null = null;
@@ -254,7 +293,10 @@ async function fetchPending(
   }
   const { rows } = normalizeTransactions(raw, currency, "PDNG");
   const latest = shiftDays(today, MAX_PENDING_FUTURE_DAYS);
-  return { rows: rows.filter((r) => r.date >= link.syncFrom && r.date <= latest) };
+  return rows
+    .filter((r) => r.date >= link.syncFrom && r.date <= latest)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    .slice(0, MAX_PENDING_ROWS);
 }
 
 /** Put the failure where the user will see it: on the link, connection or credential. */

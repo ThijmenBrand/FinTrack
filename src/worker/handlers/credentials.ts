@@ -1,6 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { bankAccountLinks, bankConnections, bankCredentials } from "@/db/schema";
+import {
+  bankAccountLinks,
+  bankConnections,
+  bankCredentials,
+  pendingTransactions,
+} from "@/db/schema";
 import { allowSandbox, bankSyncRedirectUrl } from "@/lib/bank-sync/config";
 import { logDataEvent } from "@/lib/audit";
 import { notifyBankEvent } from "@/lib/bank-sync/notify";
@@ -152,8 +157,32 @@ export const deleteCredentialHandler: Handler<"bank.delete_credential"> = async 
   }
 
   // Explicit rather than trusting ON DELETE CASCADE: hosted libsql doesn't
-  // guarantee foreign_keys=ON (see transactions.parentTransactionId).
+  // guarantee foreign_keys=ON (see transactions.parentTransactionId). Pending
+  // entries hang off those links and need the same treatment, or they keep
+  // showing for two days under a credential that no longer exists.
+  const links = connections.length
+    ? await db
+        .select({ id: bankAccountLinks.id })
+        .from(bankAccountLinks)
+        .where(
+          and(
+            inArray(bankAccountLinks.connectionId, connections.map((c) => c.id)),
+            eq(bankAccountLinks.userId, ctx.userId),
+          ),
+        )
+    : [];
+
   await db.transaction(async (tx) => {
+    if (links.length) {
+      await tx
+        .delete(pendingTransactions)
+        .where(
+          and(
+            eq(pendingTransactions.userId, ctx.userId),
+            inArray(pendingTransactions.linkId, links.map((l) => l.id)),
+          ),
+        );
+    }
     for (const connection of connections) {
       await tx
         .delete(bankAccountLinks)

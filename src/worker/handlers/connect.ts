@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   bankAccountLinks,
   bankAspspCache,
   bankAuthStates,
   bankConnections,
+  pendingTransactions,
 } from "@/db/schema";
 import {
   AUTH_STATE_TTL_MS,
@@ -299,7 +300,25 @@ export const revokeSessionHandler: Handler<"bank.revoke_session"> = async (paylo
     }
   }
 
+  // Explicit, like the deletes below: nothing cascades reliably here, and a
+  // pending entry whose link is gone would otherwise sit on the transactions
+  // page for two days, under the name of a bank the user just disconnected.
+  const links = await db
+    .select({ id: bankAccountLinks.id })
+    .from(bankAccountLinks)
+    .where(and(eq(bankAccountLinks.connectionId, connection.id), eq(bankAccountLinks.userId, ctx.userId)));
+
   await db.transaction(async (tx) => {
+    if (links.length) {
+      await tx
+        .delete(pendingTransactions)
+        .where(
+          and(
+            eq(pendingTransactions.userId, ctx.userId),
+            inArray(pendingTransactions.linkId, links.map((l) => l.id)),
+          ),
+        );
+    }
     await tx
       .delete(bankAccountLinks)
       .where(and(eq(bankAccountLinks.connectionId, connection.id), eq(bankAccountLinks.userId, ctx.userId)));

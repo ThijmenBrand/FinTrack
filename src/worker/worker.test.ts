@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
 import { createHash, randomBytes } from "node:crypto";
 import { setupTestDb, type TestDb } from "@/lib/test-db";
 import { enqueueJob } from "@/lib/jobs/enqueue";
@@ -233,6 +235,35 @@ async function link(connectionId: string, accountId: string, uid: string, syncFr
   return id;
 }
 
+/**
+ * Run `fn` with foreign keys off — the way hosted libsql may well behave, as
+ * handlers/credentials.ts says in as many words. `db` and `adminDb` share one
+ * connection, so this is the connection the handlers use. Without it ON
+ * DELETE CASCADE quietly does the cleanup these tests exist to check, and
+ * they would pass whether or not the handler deletes anything itself.
+ */
+async function withoutForeignKeys(fn: () => Promise<void>) {
+  // A PRAGMA touches no table, so the tenant guard lets it through the
+  // ordinary handle — no need for adminDb here.
+  await db.run(sql`PRAGMA foreign_keys = OFF`);
+  try {
+    await fn();
+  } finally {
+    await db.run(sql`PRAGMA foreign_keys = ON`);
+  }
+}
+
+/** One stored pending entry, as a sync would have left it. */
+async function pendingRow(linkId: string, accountId: string, userId = A) {
+  await exec(
+    `INSERT INTO pending_transactions
+       (id, user_id, account_id, link_id, external_id, date, name, description, amount,
+        first_seen_at, last_seen_at, created_at)
+     VALUES (?, ?, ?, ?, 'pdng:ref:x', '2026-09-07', 'Hofer', 'Card payment', -9.99, ?, ?, ?)`,
+    [`pend-${linkId}`, userId, accountId, linkId, now(), now(), now()],
+  );
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────
 
 describe("credentials", () => {
@@ -335,6 +366,35 @@ describe("connecting", () => {
     expect(await rows("SELECT * FROM bank_connections")).toHaveLength(0);
     expect(await rows("SELECT * FROM bank_account_links")).toHaveLength(0);
     expect(await rows("SELECT * FROM transactions WHERE id = 'kept'")).toHaveLength(1);
+  }, 60_000);
+
+  it("disconnecting clears the pending entries that link was feeding", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    await pendingRow(linkId, "acc-check");
+
+    await withoutForeignKeys(async () => {
+      await enqueueJob(A, "bank.revoke_session", { connectionId });
+      await drain();
+    });
+
+    // Nothing will report on them again, and the band must not keep showing
+    // a bank the user has just disconnected.
+    expect(await rows("SELECT * FROM pending_transactions")).toEqual([]);
+  }, 60_000);
+
+  it("deleting the credential clears the pending entries under it", async () => {
+    const { connectionId, credentialId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    await pendingRow(linkId, "acc-check");
+
+    await withoutForeignKeys(async () => {
+      await enqueueJob(A, "bank.delete_credential", { credentialId });
+      await drain();
+    });
+
+    expect(await rows("SELECT * FROM bank_account_links")).toHaveLength(0);
+    expect(await rows("SELECT * FROM pending_transactions")).toEqual([]);
   }, 60_000);
 });
 
@@ -502,6 +562,52 @@ describe("syncing", () => {
 
     expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toEqual([]);
     expect(await rows("SELECT * FROM transactions WHERE user_id = ?", [A])).toHaveLength(1);
+  }, 60_000);
+
+  it("keeps the import's audit trail when the pending pass hits a dead consent", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    bank.transactions["uid-check"] = [
+      { body: { transactions: [ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03" })] } },
+    ];
+    // The consent dies between the two requests. The rows are already
+    // committed by then: throwing would skip the audit entry and the
+    // notification for an import that did land, and the retry would dedupe
+    // those rows away and never make it up.
+    bank.pending["uid-check"] = [{ status: 400, body: { error: "EXPIRED_SESSION" } }];
+
+    const id = await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await job(id)).toMatchObject({ status: "succeeded" });
+    const [entry] = await rows("SELECT * FROM audit_log WHERE action = 'bank_sync_run'");
+    expect(entry).toBeTruthy();
+    expect(JSON.parse(entry.details as string)).toMatchObject({ imported: 1, pendingShown: null });
+    // The booked fetch is the authoritative one; it will report the dead
+    // consent on the next run, before anything is committed.
+    const [l] = await rows("SELECT * FROM bank_account_links WHERE id = ?", [linkId]);
+    expect(l.last_error_code).toBeNull();
+  }, 60_000);
+
+  it("caps how many pending entries one bank can put on the page", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    // A bank answering the PDNG filter with far more than anyone has.
+    bank.pending["uid-check"] = [
+      {
+        body: {
+          transactions: Array.from({ length: 260 }, (_, i) =>
+            ebPending({ ref: `p${i}`, amount: "1.00", cd: "DBIT", date: "2026-09-07" }),
+          ),
+        },
+      },
+    ];
+
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    const pending = await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A]);
+    expect(pending).toHaveLength(200);
   }, 60_000);
 
   it("pairs a transfer between two synced accounts instead of double-counting", async () => {
