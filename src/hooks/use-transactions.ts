@@ -451,11 +451,16 @@ export function useSplitTransaction() {
           body: JSON.stringify({ splits }),
         },
       ),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["budgets"] });
-      qc.invalidateQueries({ queryKey: ["insights"] });
-    },
+    // Awaited: the editor closes onto whatever the list holds, and the parts
+    // only exist there after the refetch. Resolving at the POST puts the old,
+    // unsplit row back on screen for a beat — which reads as a save that was
+    // dropped, right when the user is watching for the parts to appear.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["transactions"] }),
+        qc.invalidateQueries({ queryKey: ["budgets"] }),
+        qc.invalidateQueries({ queryKey: ["insights"] }),
+      ]),
   });
 }
 
@@ -465,11 +470,13 @@ export function useUnsplitTransaction() {
   return useMutation({
     mutationFn: (transactionId: string) =>
       apiFetch(`/api/transactions/${transactionId}/split`, { method: "DELETE" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["budgets"] });
-      qc.invalidateQueries({ queryKey: ["insights"] });
-    },
+    // Awaited for the same reason as the split above.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["transactions"] }),
+        qc.invalidateQueries({ queryKey: ["budgets"] }),
+        qc.invalidateQueries({ queryKey: ["insights"] }),
+      ]),
   });
 }
 

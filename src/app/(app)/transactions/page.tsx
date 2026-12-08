@@ -108,6 +108,9 @@ function TransactionsPage() {
   const deleteReimbursement = useDeleteReimbursement();
   const deletePot = useDeletePot();
   const addToPot = useAddToPot();
+  // The bulk dialog awaits one add after another; without this it would also
+  // wait for a full list refetch between every pair of writes.
+  const bulkAddToPot = useAddToPot({ awaitRefresh: false });
   const removeFromPot = useRemoveFromPot();
   const createPot = useCreatePot();
   const bulkCategorize = useBulkCategorizeTransactions();
@@ -410,9 +413,20 @@ function TransactionsPage() {
     setPagination((p) => ({ ...p, page: 1 }));
   };
 
-  const handleRemoveFromPot = async (potId: string, transactionId: string) => {
+  /**
+   * Take a row out of its pot. A split parent is not a pot member itself —
+   * its PARTS are, which is also the only way it can read as being in one —
+   * so for one of those this clears every part instead. Concurrently, so the
+   * invalidations they trigger collapse into a single refetch rather than one
+   * per part.
+   */
+  const handleRemoveFromPot = async (tx: Transaction) => {
+    const members = (tx.isSplitParent ? (tx.splits ?? []) : [tx]).filter((m) => m.groupId);
+    if (!members.length) return;
     try {
-      await removeFromPot.mutateAsync({ potId, transactionId });
+      await Promise.all(
+        members.map((m) => removeFromPot.mutateAsync({ potId: m.groupId!, transactionId: m.id })),
+      );
     } catch {
       // Announced by the mutation cache's onError (see QueryProvider).
     }
@@ -652,6 +666,10 @@ function TransactionsPage() {
           onDelete={() => handleDeletePot(item.data.id)}
         />
       ) : (
+        // The pot, reimbursement and context-menu callbacks take the row they
+        // act on rather than closing over this one: the split parts rendered
+        // under it are transactions of their own, and they hand themselves up
+        // through the very same callbacks.
         <TransactionRow
           key={item.data.id}
           tx={item.data}
@@ -667,15 +685,15 @@ function TransactionsPage() {
           onToggleSelect={() => toggleSelect(item.data.id)}
           onOpen={() => setSelectedTransaction(item.data)}
           onOpenSplit={(child) => setSelectedTransaction(child)}
-          onAddToPot={() => setAddToPotTx(item.data)}
-          onRemoveFromPot={() => handleRemoveFromPot(item.data.groupId!, item.data.id)}
-          onReimburse={() => setReimbursePicker(item.data)}
-          onUnlinkReimbursement={() => handleUnlinkReimbursement(item.data.id)}
-          onDelete={() => handleDelete(item.data.id)}
-          onContextMenu={(e) => {
+          onAddToPot={setAddToPotTx}
+          onRemoveFromPot={handleRemoveFromPot}
+          onReimburse={setReimbursePicker}
+          onContextMenu={(e, tx) => {
             e.preventDefault();
-            setContextMenu({ x: e.clientX, y: e.clientY, tx: item.data });
+            setContextMenu({ x: e.clientX, y: e.clientY, tx });
           }}
+          onUnlinkReimbursement={(tx) => handleUnlinkReimbursement(tx.id)}
+          onDelete={() => handleDelete(item.data.id)}
         />
       );
 
@@ -1042,7 +1060,7 @@ function TransactionsPage() {
         onClose={() => setContextMenu(null)}
         onAddNote={setNoteTx}
         onAddToPot={setAddToPotTx}
-        onRemoveFromPot={(tx) => handleRemoveFromPot(tx.groupId!, tx.id)}
+        onRemoveFromPot={handleRemoveFromPot}
         onReimburse={setReimbursePicker}
         onDelete={(tx) => {
           if (window.confirm(t("tx.confirmDelete"))) handleDelete(tx.id);
@@ -1186,7 +1204,7 @@ function TransactionsPage() {
           onCreate={handleCreatePot}
           onSelect={async (potId) => {
             for (const tx of selectedOnPage) {
-              if (!tx.groupId) await addToPot.mutateAsync({ potId, transactionId: tx.id });
+              if (!tx.groupId) await bulkAddToPot.mutateAsync({ potId, transactionId: tx.id });
             }
             clearSelection();
           }}

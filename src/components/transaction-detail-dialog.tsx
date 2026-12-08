@@ -30,6 +30,7 @@ import {
   Split,
   Paperclip,
   Filter,
+  Loader2,
 } from "lucide-react";
 import { CategorizePopover, rowPot } from "@/components/categorize-popover";
 import { RecurringLinkPopover } from "@/components/recurring-link-popover";
@@ -42,7 +43,7 @@ import { useCategories } from "@/hooks/use-categories";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useSubCategories } from "@/hooks/use-budgets";
 import { useUndoTransfer, type UndoneCounterpart } from "@/hooks/use-transactions";
-import { usePots, useAddToPot, useRemoveFromPot } from "@/hooks/use-pots";
+import { usePots, useAddToPot, useIsPotChanging, useRemoveFromPot } from "@/hooks/use-pots";
 import { PotPicker } from "@/components/pot-picker";
 import { NotesEditor } from "@/components/notes-editor";
 import { TagPicker } from "@/components/tag-picker";
@@ -50,6 +51,7 @@ import { TransactionAttachments } from "@/components/attachment-strip";
 
 import type { Transaction, ReimbursementDetail } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
+import { displayPot } from "@/lib/split-pot";
 import { UserAvatar } from "@/components/user-avatar";
 import type { MessageKey } from "@/lib/i18n/translate";
 
@@ -91,6 +93,11 @@ export function TransactionDetailDialog({
   const { data: pots = [] } = usePots();
   const addToPot = useAddToPot();
   const removeFromPot = useRemoveFromPot();
+  // Per transaction, not per mutation: this dialog is never unmounted between
+  // rows, so `addToPot.isPending` would still be true on the NEXT row opened
+  // while the previous row's write was settling — disabling its picker and,
+  // through the guard in handlePotSelect, dropping a pot it was given.
+  const potSaving = useIsPotChanging(transaction?.id);
   const undoTransfer = useUndoTransfer();
   // The far legs the last undo rewrote. They live on another account and lost
   // their category with the pairing, so they are shown here to be recategorized
@@ -143,12 +150,17 @@ export function TransactionDetailDialog({
   const isTransfer = tx.type === "internal_transfer" && undone.length === 0;
   const isReimbursement = tx.type === "reimbursement";
   // Adding to a pot is a plain overwrite of the row's pot, so moving between
-  // pots needs no removal first; clearing is the only call that does.
+  // pots needs no removal first; clearing is the only call that does. Nothing
+  // about a pot updates optimistically, so a pick while one is in flight is
+  // held off rather than raced — see potSaving above.
   const handlePotSelect = (potId: string | null) => {
-    if (potId === tx.groupId) return;
+    if (potSaving || potId === tx.groupId) return;
     if (potId) addToPot.mutate({ potId, transactionId: tx.id });
     else if (tx.groupId) removeFromPot.mutate({ potId: tx.groupId, transactionId: tx.id });
   };
+  // A split parent has no pot column of its own; it is in a pot when all of
+  // its parts are, and then it has to say so here like any other row.
+  const shownPot = displayPot(tx);
   const hasReimbursements = tx.reimbursementCount > 0;
   const typeInfo = isTransfer
     ? TYPE_BADGES.internal_transfer
@@ -368,14 +380,14 @@ export function TransactionDetailDialog({
               screen. A split parent gets the plain badge instead — the pot
               endpoint refuses a wrapper, so there is nothing to pick here,
               but a row that somehow holds a pot must still say so. */}
-          {(tx.groupName || (!readOnly && !tx.isSplitParent)) && (
+          {(shownPot || (!readOnly && !tx.isSplitParent)) && (
             <div className="flex items-center gap-3">
               <Package className="h-4 w-4 text-muted-foreground shrink-0" />
               <span className="text-muted-foreground w-20 shrink-0">{t("txDetail.pot")}</span>
               {readOnly || tx.isSplitParent ? (
                 <Badge variant="outline" className="text-xs gap-1">
                   <Package className="h-3 w-3" />
-                  {tx.groupName}
+                  {shownPot?.name}
                 </Badge>
               ) : (
                 <PotPicker
@@ -388,8 +400,18 @@ export function TransactionDetailDialog({
                       size="sm"
                       className="h-7 gap-1.5 text-xs font-normal"
                       aria-haspopup="listbox"
+                      disabled={potSaving}
                     >
-                      <Package className="h-3 w-3" />
+                      {/* The name only changes once the list has refetched, so
+                          until then the spinner is the whole answer. */}
+                      {potSaving ? (
+                        <Loader2
+                          className="h-3 w-3 animate-spin"
+                          aria-label={t("common.saving")}
+                        />
+                      ) : (
+                        <Package className="h-3 w-3" />
+                      )}
                       {tx.groupName ?? t("tx.row.addToPot")}
                     </Button>
                   }
