@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,6 +39,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { Amount } from "./transaction-amount";
 import { SplitChildCards, SplitChildTableRows } from "./split-child-rows";
+import { PotBadge } from "./pot-badge";
 
 const TYPE_BADGES: Record<
   string,
@@ -60,23 +60,6 @@ type Layout = "table" | "card";
  */
 export const SAVING_ROW =
   "motion-safe:animate-pulse bg-muted/50 pointer-events-none";
-
-/** Pot badge — links to the pot's detail on the pots page. */
-function PotBadge({ groupId, groupName, className }: { groupId: string; groupName: string; className: string }) {
-  const { t } = useI18n();
-  return (
-    <Link
-      href={`/pots?pot=${groupId}`}
-      onClick={(e) => e.stopPropagation()}
-      title={t("tx.row.viewPot", { name: groupName })}
-    >
-      <Badge variant="outline" className={`${className} hover:bg-muted transition-colors`}>
-        <Package className="h-2.5 w-2.5" />
-        {groupName}
-      </Badge>
-    </Link>
-  );
-}
 
 /**
  * The row's tags, kept short. A row can carry any number of them, but the line
@@ -513,7 +496,13 @@ export function TransactionRow({
                 <Undo2 className="h-3 w-3" />
               </Button>
             )}
-            <ConfirmDeleteButton onConfirm={onDelete} label={t("tx.row.deleteTransaction")} />
+            {/* A split part is only ever removed by editing or undoing the
+                split — deleting one on its own would break the sum its parent
+                promises, and the server refuses it. It reaches this layout
+                when the list is narrowed to a pot it belongs to. */}
+            {!tx.parentTransactionId && (
+              <ConfirmDeleteButton onConfirm={onDelete} label={t("tx.row.deleteTransaction")} />
+            )}
           </div>
         </TableCell>
       </TableRow>

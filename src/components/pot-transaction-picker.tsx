@@ -7,6 +7,7 @@ import { useAddToPot } from "@/hooks/use-pots";
 import { useI18n } from "@/lib/i18n/client";
 import { PickerDialog } from "@/components/picker-dialog";
 import { PickerRow } from "@/components/picker-row";
+import { Split } from "lucide-react";
 
 interface PickerTransaction {
   id: string;
@@ -18,6 +19,8 @@ interface PickerTransaction {
   categoryColor: string | null;
   groupId: string | null;
   groupName: string | null;
+  /** Set on a split child, which joins a pot on its own (its parent can't). */
+  parentTransactionId: string | null;
 }
 
 interface PotTransactionPickerProps {
@@ -41,7 +44,9 @@ export function PotTransactionPicker({
 
   const { data: txData, isLoading: loading } = useQuery({
     queryKey: ["pot-picker-transactions"],
-    queryFn: () => apiFetch<{ data: PickerTransaction[] }>("/api/transactions?limit=100&sortBy=date&sortOrder=desc").then(r => r.data),
+    // `flattenSplits`: the parts of a split are what joins a pot, each on its
+    // own — the parent is a wrapper the pot endpoint refuses outright.
+    queryFn: () => apiFetch<{ data: PickerTransaction[] }>("/api/transactions?limit=100&sortBy=date&sortOrder=desc&flattenSplits=true").then(r => r.data),
     enabled: open,
   });
   const transactions = txData ?? [];
@@ -100,7 +105,16 @@ export function PotTransactionPicker({
             onClick={() => !inThisPot && !inOtherPot && handleAdd(tx.id)}
             disabled={addingId !== null || !!inThisPot || !!inOtherPot}
             loading={addingId === tx.id}
-            leading={<div className="w-4 mr-3 shrink-0" />}
+            leading={
+              tx.parentTransactionId ? (
+                <Split
+                  className="h-4 w-4 mr-3 shrink-0 text-muted-foreground"
+                  aria-label={t("tx.split.childNote")}
+                />
+              ) : (
+                <div className="w-4 mr-3 shrink-0" />
+              )
+            }
             trailing={
               <span
                 className={`text-sm font-mono font-medium shrink-0 ml-3 ${

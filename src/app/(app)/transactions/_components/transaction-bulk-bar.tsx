@@ -22,6 +22,9 @@ interface TransactionBulkBarProps {
    *  plan bands to the top of the category list. */
   accountId?: string;
   canAddToPot: boolean;
+  /** Off while the selection holds a split part: those go only by editing or
+   *  undoing their split, and the server refuses the whole batch over one. */
+  canDelete: boolean;
   canReimburse: boolean;
   categorizePending: boolean;
   tagPending: boolean;
@@ -48,6 +51,7 @@ export function TransactionBulkBar({
   selectedTagIds,
   accountId,
   canAddToPot,
+  canDelete,
   canReimburse,
   categorizePending,
   tagPending,
@@ -125,7 +129,7 @@ export function TransactionBulkBar({
           {t("tx.bulk.markReimbursement")}
         </Button>
       )}
-      {confirmingDelete ? (
+      {!canDelete ? null : confirmingDelete ? (
         <>
           <Button
             variant="destructive"

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Package } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -12,15 +13,21 @@ export interface PickerPot {
   name: string;
 }
 
-/** Searchable pot picker with create-on-the-fly, for the import review rows. */
+/**
+ * Searchable pot picker with create-on-the-fly. The import review rows take
+ * the default icon trigger; pass `trigger` where the row has space to name
+ * the pot (the transaction detail dialog).
+ */
 export function PotPicker({
   pots,
   currentId,
   onSelect,
+  trigger,
 }: {
   pots: PickerPot[];
   currentId: string | null;
   onSelect: (potId: string | null) => void;
+  trigger?: ReactNode;
 }) {
   const { t } = useI18n();
   const createPot = useCreatePot();
@@ -52,18 +59,20 @@ export function PotPicker({
       }}
       align="end"
       trigger={
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 shrink-0"
-          aria-haspopup="listbox"
-          aria-label={label}
-          title={label}
-        >
-          <Package
-            className={cn("h-3.5 w-3.5", pot ? "text-primary" : "text-muted-foreground")}
-          />
-        </Button>
+        trigger ?? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 shrink-0"
+            aria-haspopup="listbox"
+            aria-label={label}
+            title={label}
+          >
+            <Package
+              className={cn("h-3.5 w-3.5", pot ? "text-primary" : "text-muted-foreground")}
+            />
+          </Button>
+        )
       }
     />
   );

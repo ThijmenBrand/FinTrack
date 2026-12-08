@@ -77,6 +77,13 @@ interface TransactionContextMenuProps {
   onUnsplit: (tx: Transaction) => void;
 }
 
+/** True while a part of this split is in a pot or reimbursement-linked. Both
+ *  re-splitting and unsplitting delete the current parts, so the server
+ *  refuses either (api.splitChildLinked); the detail dialog says why. */
+function partsSpokenFor(tx: Transaction): boolean {
+  return (tx.splits ?? []).some((s) => !!s.groupId || s.reimbursementCount > 0);
+}
+
 /** True for a row eligible to start a fresh split: income/expense, not a
  *  split child or parent already, not in a pot, not reimbursement-linked. */
 function canSplit(tx: Transaction): boolean {
@@ -277,11 +284,17 @@ export function TransactionContextMenu({
           {tx.isSplitParent ? (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onSplit(tx)}>
+              <DropdownMenuItem
+                disabled={partsSpokenFor(tx)}
+                onSelect={() => onSplit(tx)}
+              >
                 <Split />
                 {t("tx.menu.editSplit")}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onUnsplit(tx)}>
+              <DropdownMenuItem
+                disabled={partsSpokenFor(tx)}
+                onSelect={() => onUnsplit(tx)}
+              >
                 <Split />
                 {t("tx.menu.unsplit")}
               </DropdownMenuItem>
@@ -297,14 +310,20 @@ export function TransactionContextMenu({
               </>
             )
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="text-destructive focus:text-destructive"
-            onSelect={() => onDelete(tx)}
-          >
-            <Trash2 />
-            {t("tx.row.deleteTransaction")}
-          </DropdownMenuItem>
+          {/* Left out for a split part: it goes only by editing or undoing
+              the split, and the server refuses a direct delete. */}
+          {!tx.parentTransactionId && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={() => onDelete(tx)}
+              >
+                <Trash2 />
+                {t("tx.row.deleteTransaction")}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       )}
     </DropdownMenu>
