@@ -18,8 +18,23 @@ const CHUNK = 500;
  * hand carries `recurringExcludedPlanId` and stays unlinked. Only bank rows
  * (no parent) are matched; split slices then follow their parent, the same
  * inheritance applySplit gives them.
+ *
+ * `fillCategory` also hands those rows the plan's own category where they have
+ * none — the fill a link made by hand gets (PUT /api/transactions/recurring),
+ * so a plan the user has just created or re-ruled doesn't leave its own
+ * payments saying "Categorize". Off by default, and off for the rule a first
+ * hand-link teaches: `undo-learned-rule` unlinks those rows again and never
+ * touches categories, so a category filled there would outlive the link that
+ * explained it. Creating or re-ruling a plan has no such undo.
+ *
+ * A split parent is skipped, as it is at the hand-link door: its slices carry
+ * the categories and the row itself shows a split badge where one would go.
  */
-export async function linkMatchingTransactions(planId: string, ownerId: string): Promise<string[]> {
+export async function linkMatchingTransactions(
+  planId: string,
+  ownerId: string,
+  { fillCategory = false }: { fillCategory?: boolean } = {},
+): Promise<string[]> {
   const [plan] = await db
     .select({
       id: recurringTransactions.id,
@@ -27,6 +42,7 @@ export async function linkMatchingTransactions(planId: string, ownerId: string):
       description: recurringTransactions.description,
       amount: recurringTransactions.amount,
       type: recurringTransactions.type,
+      categoryId: recurringTransactions.categoryId,
       isActive: recurringTransactions.isActive,
       matchPattern: recurringTransactions.matchPattern,
       matchField: recurringTransactions.matchField,
@@ -83,6 +99,29 @@ export async function linkMatchingTransactions(planId: string, ownerId: string):
             isNull(transactions.recurringTransactionId),
           ),
         );
+      if (fillCategory && plan.categoryId) {
+        await tx
+          .update(transactions)
+          .set({
+            categoryId: plan.categoryId,
+            // The plan is the user's own, so what it implies is theirs too:
+            // "Recalculate All" must not wipe this the way it wipes rule hits.
+            categorySource: "manual",
+            // The row has a live category again; retire any deleted-category label.
+            categoryLabel: null,
+          })
+          .where(
+            and(
+              eq(transactions.userId, ownerId),
+              inArray(transactions.id, chunk),
+              // Only the rows this run actually linked, and only their gap:
+              // a category the user chose stays.
+              eq(transactions.recurringTransactionId, plan.id),
+              isNull(transactions.categoryId),
+              eq(transactions.isSplitParent, false),
+            ),
+          );
+      }
     }
   });
   return ids;

@@ -18,6 +18,7 @@ import {
   Package,
   Plus,
   Minus,
+  Loader2,
   Pencil,
   Receipt,
   Undo2,
@@ -32,14 +33,17 @@ import { TagBadge } from "@/components/tag-picker";
 import type { Transaction, Category, Pot, PotRangeTotal, TransactionTag } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
 import { useIsCategorizing } from "@/hooks/use-transactions";
+import { useIsPotChanging } from "@/hooks/use-pots";
 import { useLongPress } from "@/hooks/use-long-press";
 import { cn, toIsoDate } from "@/lib/utils";
 import { potPhase } from "@/lib/pot-budget";
+import { displayPot } from "@/lib/split-pot";
 import { UserAvatar } from "@/components/user-avatar";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { Amount } from "./transaction-amount";
-import { SplitChildCards, SplitChildTableRows } from "./split-child-rows";
+import { SplitChildCards, SplitChildTableRows, type SplitChildActions } from "./split-child-rows";
 import { PotBadge } from "./pot-badge";
+import { SAVING_ROW } from "./row-states";
 
 const TYPE_BADGES: Record<
   string,
@@ -53,13 +57,8 @@ const TYPE_BADGES: Record<
 
 type Layout = "table" | "card";
 
-/**
- * While a category change is in flight the row already shows the new category
- * optimistically, so it pulses instead of blanking — enough to read as "still
- * saving", and clicks are held back until the server answers.
- */
-export const SAVING_ROW =
-  "motion-safe:animate-pulse bg-muted/50 pointer-events-none";
+/** Re-exported for the callers that have always imported it from here. */
+export { SAVING_ROW };
 
 /**
  * The row's tags, kept short. A row can carry any number of them, but the line
@@ -109,12 +108,14 @@ interface TransactionRowProps {
   onOpen: () => void;
   /** Open the detail dialog for one of this row's split children. */
   onOpenSplit: (tx: Transaction) => void;
-  onAddToPot: () => void;
-  onRemoveFromPot: () => void;
-  onReimburse: () => void;
-  onUnlinkReimbursement: () => void;
+  /* The next five take the row they act on, because a split part under this
+     row gets the same controls and they are a transaction of their own. */
+  onAddToPot: (tx: Transaction) => void;
+  onRemoveFromPot: (tx: Transaction) => void;
+  onReimburse: (tx: Transaction) => void;
+  onUnlinkReimbursement: (tx: Transaction) => void;
+  onContextMenu?: (e: React.MouseEvent, tx: Transaction) => void;
   onDelete: () => void | Promise<void>;
-  onContextMenu?: (e: React.MouseEvent) => void;
 }
 
 export function TransactionRow({
@@ -139,12 +140,24 @@ export function TransactionRow({
   onContextMenu,
 }: TransactionRowProps) {
   const { t, formatDate } = useI18n();
-  const saving = useIsCategorizing(tx.id);
+  const categorizing = useIsCategorizing(tx.id);
+  // Pot membership has no optimistic update behind it, so without this the
+  // row sits unchanged between the click and the refreshed list. A split
+  // parent watches its PARTS: they are what a pot holds, and what its own
+  // in-pot look is read from.
+  const potSaving = useIsPotChanging(
+    tx.isSplitParent ? (tx.splits ?? []).map((s) => s.id) : tx.id,
+  );
+  const saving = categorizing || potSaving;
   // Phones have no checkbox column: press and hold a row to start selecting.
   const longPress = useLongPress(onToggleSelect);
   const isTransfer = tx.type === "internal_transfer";
   const isReimbursement = tx.type === "reimbursement";
-  const isInPot = !!tx.groupId;
+  // A split parent carries no pot of its own — the pot endpoint refuses a
+  // wrapper — but once every part is in one pot the whole transaction is, and
+  // it has to read like any other row in a pot.
+  const shownPot = displayPot(tx);
+  const isInPot = !!shownPot;
   const hasReimbursements = tx.reimbursementCount > 0;
   // Your own rows say nothing here — the detail dialog still credits you.
   const creatorName = tx.createdBySelf ? null : tx.createdByName;
@@ -166,6 +179,14 @@ export function TransactionRow({
     ? matching.filter((c) => c.categoryId && categoryFilters.includes(c.categoryId))
     : matching;
   const splits = filtered.length ? filtered : matching;
+  const splitActions: SplitChildActions = {
+    hasPots,
+    onAddToPot,
+    onRemoveFromPot,
+    onReimburse,
+    onUnlinkReimbursement,
+    onContextMenu,
+  };
 
   if (layout === "card") {
     // With the day in a heading above, the second line has room for what the
@@ -196,7 +217,7 @@ export function TransactionRow({
               e.preventDefault();
               return;
             }
-            onContextMenu?.(e);
+            onContextMenu?.(e, tx);
           }}
         >
           {selecting && (
@@ -282,10 +303,10 @@ export function TransactionRow({
                 {tx.name || tx.description}
               </p>
               {tx.isSplitParent && <SplitBadge className="text-[10px] px-1 py-0 shrink-0" />}
-              {tx.groupId && tx.groupName && (
+              {shownPot && (
                 <PotBadge
-                  groupId={tx.groupId}
-                  groupName={tx.groupName}
+                  groupId={shownPot.id}
+                  groupName={shownPot.name}
                   className="text-[10px] px-1 py-0 shrink-0 gap-0.5"
                 />
               )}
@@ -320,10 +341,12 @@ export function TransactionRow({
           </div>
 
           <div className="text-right shrink-0">
-            <Amount tx={tx} large />
+            <Amount tx={tx} large inPot={isInPot} />
           </div>
         </div>
-        {splits.length > 0 && <SplitChildCards splits={splits} onOpen={onOpenSplit} />}
+        {splits.length > 0 && (
+          <SplitChildCards splits={splits} onOpen={onOpenSplit} onContextMenu={onContextMenu} />
+        )}
       </>
     );
   }
@@ -336,7 +359,7 @@ export function TransactionRow({
           saving ? SAVING_ROW : ""
         }`}
         onClick={onOpen}
-        onContextMenu={onContextMenu}
+        onContextMenu={(e) => onContextMenu?.(e, tx)}
       >
         <TableCell onClick={(e) => e.stopPropagation()}>
           <Checkbox
@@ -377,10 +400,10 @@ export function TransactionRow({
                 </Tooltip>
               </TooltipProvider>
             )}
-            {tx.groupId && tx.groupName && (
+            {shownPot && (
               <PotBadge
-                groupId={tx.groupId}
-                groupName={tx.groupName}
+                groupId={shownPot.id}
+                groupName={shownPot.name}
                 className="text-[10px] px-1.5 py-0 shrink-0 gap-0.5"
               />
             )}
@@ -448,7 +471,7 @@ export function TransactionRow({
           </div>
         </TableCell>
         <TableCell className="text-right whitespace-nowrap">
-          <Amount tx={tx} />
+          <Amount tx={tx} inPot={isInPot} />
         </TableCell>
         <TableCell onClick={(e) => e.stopPropagation()}>
           <div className="flex gap-1">
@@ -458,20 +481,33 @@ export function TransactionRow({
                 size="icon"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground transition-colors"
                 title={t("tx.row.addToPot")}
-                onClick={onAddToPot}
+                disabled={potSaving}
+                onClick={() => onAddToPot(tx)}
               >
-                <Package className="h-3 w-3" />
+                {potSaving ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Package className="h-3 w-3" />
+                )}
               </Button>
             )}
-            {tx.groupId && (
+            {/* `shownPot` and not `tx.groupId`, so a split whose every part is
+                in one pot can be taken back out from the row that says it is
+                in one — the page clears the parts behind it. */}
+            {shownPot && (
               <Button
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground transition-colors"
                 title={t("tx.row.removeFromPot")}
-                onClick={onRemoveFromPot}
+                disabled={potSaving}
+                onClick={() => onRemoveFromPot(tx)}
               >
-                <Minus className="h-3 w-3" />
+                {potSaving ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Minus className="h-3 w-3" />
+                )}
               </Button>
             )}
             {(tx.type === "income" || isReimbursement) && !tx.isSplitParent && (
@@ -480,7 +516,7 @@ export function TransactionRow({
                 size="icon"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground transition-colors"
                 title={isReimbursement ? t("tx.row.linkToExpenses") : t("tx.row.markReimbursement")}
-                onClick={onReimburse}
+                onClick={() => onReimburse(tx)}
               >
                 <Receipt className="h-3 w-3" />
               </Button>
@@ -491,7 +527,7 @@ export function TransactionRow({
                 size="icon"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground transition-colors"
                 title={t("tx.row.unlinkReimbursement")}
-                onClick={onUnlinkReimbursement}
+                onClick={() => onUnlinkReimbursement(tx)}
               >
                 <Undo2 className="h-3 w-3" />
               </Button>
@@ -507,7 +543,12 @@ export function TransactionRow({
         </TableCell>
       </TableRow>
       {splits.length > 0 && (
-        <SplitChildTableRows splits={splits} showCreator={showCreator} onOpen={onOpenSplit} />
+        <SplitChildTableRows
+          splits={splits}
+          showCreator={showCreator}
+          onOpen={onOpenSplit}
+          actions={splitActions}
+        />
       )}
     </>
   );

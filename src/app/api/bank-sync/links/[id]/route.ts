@@ -6,6 +6,7 @@ import { apiError } from "@/lib/api-errors";
 import { getRequestMeta, logDataEvent } from "@/lib/audit";
 import { defaultSyncFrom, latestDates } from "@/lib/bank-sync/status";
 import { withStepUp } from "@/lib/step-up";
+import { deletePendingForAccount } from "@/lib/pending-transactions";
 
 /**
  * PATCH /api/bank-sync/links/:id  { accountId }  (step-up)
@@ -53,6 +54,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         updatedAt: new Date().toISOString(),
       })
       .where(and(eq(bankAccountLinks.id, link.id), eq(bankAccountLinks.userId, userId)));
+    // The entries this link reported belong to the account it used to feed.
+    // The next sync writes them against the new one.
+    await deletePendingForAccount(userId, link.accountId);
     logDataEvent({
       userId,
       action: "bank_link_retargeted",
@@ -77,6 +81,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       .where(and(eq(bankAccountLinks.id, id), eq(bankAccountLinks.userId, userId)))
       .returning({ id: bankAccountLinks.id, accountId: bankAccountLinks.accountId });
     if (!link) return apiError("api.bankNotFound", 404);
+    // Nothing will report on these entries again, and the user is watching:
+    // clear them now instead of letting them expire over the next two days.
+    await deletePendingForAccount(userId, link.accountId);
     logDataEvent({
       userId,
       action: "bank_link_removed",

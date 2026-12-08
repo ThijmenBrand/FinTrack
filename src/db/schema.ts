@@ -1455,6 +1455,54 @@ export const bankAccountLinks = sqliteTable("bank_account_links", {
   index("idx_bank_account_links_connection").on(table.connectionId),
 ]);
 
+// ─── Pending (not yet booked) bank entries ───────────────────────────────
+// A card payment the bank has authorised but not booked yet — what George
+// calls "planned for tomorrow". Deliberately NOT rows in `transactions`:
+// pending money is not spent money, and keeping it out of that table is what
+// lets every balance, budget, insight and reconciliation stay exactly as it
+// was. Nothing sums this table.
+//
+// The set is replaced wholesale by each sync, so an entry that books (the
+// bank moves it from PDNG to BOOK) or is simply dropped disappears here by
+// itself. There is no pending→booked matching, and so nothing to get wrong:
+// what we show as pending is precisely what the bank currently calls pending.
+export const pendingTransactions = sqliteTable("pending_transactions", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "cascade" }),
+  // The link whose sync owns this row's lifetime.
+  linkId: text("link_id")
+    .notNull()
+    .references(() => bankAccountLinks.id, { onDelete: "cascade" }),
+  // Same shape as `transactions.external_id` but in its own namespace
+  // ("pdng:…"), so a pending entry can never be confused with a booked one.
+  externalId: text("external_id").notNull(),
+  // Value or transaction date — a pending entry has no booking date yet.
+  date: text("date").notNull(),
+  name: text("name"),
+  description: text("description").notNull(),
+  amount: real("amount").notNull(), // Positive = income, Negative = expense
+  counterpartyIban: text("counterparty_iban"),
+  // When this entry first showed up, so the UI can say "since yesterday".
+  firstSeenAt: text("first_seen_at").notNull(),
+  // Stamped by every sync that still sees the entry. Rows older than
+  // PENDING_STALE_MS are hidden from the page and swept by the next sync, so
+  // a link whose worker has stopped goes quiet instead of showing yesterday's
+  // guesses as today's.
+  lastSeenAt: text("last_seen_at").notNull(),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  uniqueIndex("idx_pending_tx_account_external").on(table.accountId, table.externalId),
+  index("idx_pending_tx_user_date").on(table.userId, table.date),
+  index("idx_pending_tx_link").on(table.linkId),
+]);
+
 // The ASPSP (bank) list per country, as Enable Banking publishes it. Public
 // data, cached so the bank picker doesn't cost a provider call per visit.
 export const bankAspspCache = sqliteTable("bank_aspsp_cache", {

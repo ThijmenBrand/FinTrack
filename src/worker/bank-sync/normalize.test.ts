@@ -52,9 +52,47 @@ describe("normalizeTransactions", () => {
       ],
       "EUR",
     );
-    expect(skipped).toEqual({ pending: 1, currency: 1, invalid: 3 });
+    expect(skipped).toEqual({ status: 1, currency: 1, invalid: 3 });
     expect(rows).toHaveLength(1);
     expect(rows[0].date).toBe("2026-09-04");
+  });
+
+  describe("the pending ledger", () => {
+    it("takes PDNG rows, in their own id namespace", () => {
+      const { rows, skipped } = normalizeTransactions(
+        [
+          tx({ status: "PDNG", bookingDate: null, valueDate: "2026-09-07" }),
+          tx({ entryReference: null, status: "PDNG", bookingDate: null, transactionDate: "2026-09-07" }),
+        ],
+        "EUR",
+        "PDNG",
+      );
+      expect(skipped.status).toBe(0);
+      expect(rows.map((r) => r.externalId)).toEqual([
+        "pdng:ref:ref-1",
+        expect.stringMatching(/^pdng:h:[A-Za-z0-9_-]{32}:1$/),
+      ]);
+      expect(rows[0]).toMatchObject({ date: "2026-09-07", amount: -12.5, name: "Albert Heijn" });
+    });
+
+    it("refuses rows that do not say PDNG, so a bank ignoring the filter shows nothing", () => {
+      // The whole booked ledger, handed back by an ASPSP that treats
+      // transaction_status as a suggestion. Showing it as pending would
+      // double every row on the page.
+      const { rows, skipped } = normalizeTransactions(
+        [tx(), tx({ status: null }), tx({ status: "OTHR" })],
+        "EUR",
+        "PDNG",
+      );
+      expect(rows).toEqual([]);
+      expect(skipped.status).toBe(3);
+    });
+
+    it("still takes a booked row with no status at all", () => {
+      const { rows } = normalizeTransactions([tx({ status: null })], "EUR");
+      expect(rows).toHaveLength(1);
+      expect(rows[0].externalId).toBe("ref:ref-1");
+    });
   });
 
   it("gives identical reference-less rows distinct, stable ids", () => {

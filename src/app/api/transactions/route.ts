@@ -681,6 +681,7 @@ export async function POST(request: NextRequest) {
         description: recurringTransactions.description,
         amount: recurringTransactions.amount,
         type: recurringTransactions.type,
+        categoryId: recurringTransactions.categoryId,
         isActive: recurringTransactions.isActive,
         matchPattern: recurringTransactions.matchPattern,
         matchField: recurringTransactions.matchField,
@@ -728,6 +729,14 @@ export async function POST(request: NextRequest) {
         { accountId, amount, name: name || null, description: description.trim() },
         plans,
       );
+      // The plan it landed on knows its category, so an uncategorized row
+      // takes it rather than coming back saying "Categorize" — the same fill
+      // PUT /api/transactions/recurring does for a hand-made link, and the
+      // same "manual" source below: the plan is the user's own.
+      const matched = plans.find((p) => p.id === recurringTransactionId);
+      if (!validCategoryId && matched?.categoryId) {
+        validCategoryId = matched.categoryId;
+      }
     }
 
     const id = crypto.randomUUID();

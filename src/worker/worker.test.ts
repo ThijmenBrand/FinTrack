@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
 import { createHash, randomBytes } from "node:crypto";
 import { setupTestDb, type TestDb } from "@/lib/test-db";
 import { enqueueJob } from "@/lib/jobs/enqueue";
@@ -27,6 +29,8 @@ const now = () => new Date().toISOString();
 interface FakeBank {
   application: Record<string, unknown>;
   transactions: Record<string, Array<{ body: Record<string, unknown>; status?: number }>>;
+  /** The PDNG ledger, keyed like `transactions`. Empty unless a test fills it. */
+  pending: Record<string, Array<{ body: Record<string, unknown>; status?: number }>>;
   balances: Record<string, unknown>;
   failNext: { status: number; body?: Record<string, unknown>; headers?: Record<string, string> } | null;
   lastAuthBody: Record<string, unknown> | null;
@@ -74,7 +78,10 @@ async function fakeFetch(input: string, init: RequestInit): Promise<Response> {
   if (url.pathname.startsWith("/sessions/") && init.method === "DELETE") return json(200, { message: "ok" });
   const tx = /^\/accounts\/([^/]+)\/transactions$/.exec(url.pathname);
   if (tx) {
-    const pages = bank.transactions[tx[1]] ?? [{ body: { transactions: [] } }];
+    // The real API serves one ledger per request; so does this.
+    const ledger =
+      url.searchParams.get("transaction_status") === "PDNG" ? bank.pending : bank.transactions;
+    const pages = ledger[tx[1]] ?? [{ body: { transactions: [] } }];
     const key = url.searchParams.get("continuation_key");
     const index = key ? Number(key) : 0;
     const page = pages[index];
@@ -109,6 +116,12 @@ function ebTx(o: {
   };
 }
 
+/** Same entry, in the bank's pending ledger instead of its booked one. */
+function ebPending(o: Parameters<typeof ebTx>[0]) {
+  const { booking_date: _booked, ...rest } = ebTx(o);
+  return { ...rest, status: "PDNG", value_date: o.date };
+}
+
 // ─── Setup ───────────────────────────────────────────────────────────────
 
 const KEY_V1 = randomBytes(32);
@@ -129,6 +142,7 @@ beforeEach(async () => {
   bank = {
     application: { environment: "PRODUCTION", redirect_urls: [bankSyncRedirectUrl()], active: true },
     transactions: {},
+    pending: {},
     balances: {},
     failNext: null,
     lastAuthBody: null,
@@ -219,6 +233,35 @@ async function link(connectionId: string, accountId: string, uid: string, syncFr
     [id, userId, accountId, connectionId, uid, syncFrom, now(), now()],
   );
   return id;
+}
+
+/**
+ * Run `fn` with foreign keys off — the way hosted libsql may well behave, as
+ * handlers/credentials.ts says in as many words. `db` and `adminDb` share one
+ * connection, so this is the connection the handlers use. Without it ON
+ * DELETE CASCADE quietly does the cleanup these tests exist to check, and
+ * they would pass whether or not the handler deletes anything itself.
+ */
+async function withoutForeignKeys(fn: () => Promise<void>) {
+  // A PRAGMA touches no table, so the tenant guard lets it through the
+  // ordinary handle — no need for adminDb here.
+  await db.run(sql`PRAGMA foreign_keys = OFF`);
+  try {
+    await fn();
+  } finally {
+    await db.run(sql`PRAGMA foreign_keys = ON`);
+  }
+}
+
+/** One stored pending entry, as a sync would have left it. */
+async function pendingRow(linkId: string, accountId: string, userId = A) {
+  await exec(
+    `INSERT INTO pending_transactions
+       (id, user_id, account_id, link_id, external_id, date, name, description, amount,
+        first_seen_at, last_seen_at, created_at)
+     VALUES (?, ?, ?, ?, 'pdng:ref:x', '2026-09-07', 'Hofer', 'Card payment', -9.99, ?, ?, ?)`,
+    [`pend-${linkId}`, userId, accountId, linkId, now(), now(), now()],
+  );
 }
 
 // ─── Tests ───────────────────────────────────────────────────────────────
@@ -324,6 +367,35 @@ describe("connecting", () => {
     expect(await rows("SELECT * FROM bank_account_links")).toHaveLength(0);
     expect(await rows("SELECT * FROM transactions WHERE id = 'kept'")).toHaveLength(1);
   }, 60_000);
+
+  it("disconnecting clears the pending entries that link was feeding", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    await pendingRow(linkId, "acc-check");
+
+    await withoutForeignKeys(async () => {
+      await enqueueJob(A, "bank.revoke_session", { connectionId });
+      await drain();
+    });
+
+    // Nothing will report on them again, and the band must not keep showing
+    // a bank the user has just disconnected.
+    expect(await rows("SELECT * FROM pending_transactions")).toEqual([]);
+  }, 60_000);
+
+  it("deleting the credential clears the pending entries under it", async () => {
+    const { connectionId, credentialId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    await pendingRow(linkId, "acc-check");
+
+    await withoutForeignKeys(async () => {
+      await enqueueJob(A, "bank.delete_credential", { credentialId });
+      await drain();
+    });
+
+    expect(await rows("SELECT * FROM bank_account_links")).toHaveLength(0);
+    expect(await rows("SELECT * FROM pending_transactions")).toEqual([]);
+  }, 60_000);
 });
 
 describe("syncing", () => {
@@ -392,6 +464,150 @@ describe("syncing", () => {
     expect(txs).toHaveLength(3);
     const total = txs.reduce((s, t) => s + Number(t.amount), 0);
     expect(total).toBe(-16);
+  }, 60_000);
+
+  it("keeps pending entries out of the ledger and in their own table", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    bank.transactions["uid-check"] = [
+      { body: { transactions: [ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03", balance: "974.50" })] } },
+    ];
+    bank.pending["uid-check"] = [
+      {
+        body: {
+          transactions: [
+            ebPending({ ref: "p1", amount: "9.99", cd: "DBIT", date: "2026-09-07", name: "Hofer", text: "Card payment" }),
+          ],
+        },
+      },
+    ];
+
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    // Not money yet: nothing in transactions, nothing in a total.
+    const txs = await rows("SELECT * FROM transactions WHERE user_id = ?", [A]);
+    expect(txs.map((t) => t.external_id)).toEqual(["ref:r1"]);
+    const pending = await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A]);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
+      account_id: "acc-check",
+      link_id: linkId,
+      external_id: "pdng:ref:p1",
+      date: "2026-09-07",
+      name: "Hofer",
+      amount: -9.99,
+    });
+    // The cursor follows booked money only, or a pending entry dated ahead
+    // would make the next sync skip the days it covers.
+    const [l] = await rows("SELECT * FROM bank_account_links WHERE id = ?", [linkId]);
+    expect(l).toMatchObject({ last_booked_date: "2026-09-03", last_error_code: null });
+    // Two passes over the same endpoint, one ledger each.
+    const asked = bank.requests.filter((r) => r.path === "/accounts/uid-check/transactions");
+    expect(asked).toHaveLength(2);
+  }, 60_000);
+
+  it("drops a pending entry once the bank books it, without duplicating it", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    const payment = { ref: "p1", amount: "9.99", cd: "DBIT" as const, date: "2026-09-07", name: "Hofer" };
+    bank.pending["uid-check"] = [{ body: { transactions: [ebPending(payment)] } }];
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toHaveLength(1);
+
+    // Overnight the bank settles it: out of the pending ledger, into the
+    // booked one. The sync follows the bank; nothing here matches them up.
+    bank.pending["uid-check"] = [{ body: { transactions: [] } }];
+    bank.transactions["uid-check"] = [{ body: { transactions: [ebTx(payment)] } }];
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toEqual([]);
+    const txs = await rows("SELECT * FROM transactions WHERE user_id = ?", [A]);
+    expect(txs).toHaveLength(1);
+    expect(txs[0]).toMatchObject({ external_id: "ref:p1", amount: -9.99 });
+  }, 60_000);
+
+  it("imports booked money even when the bank serves no pending ledger", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    bank.transactions["uid-check"] = [
+      { body: { transactions: [ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03" })] } },
+    ];
+    // Plenty of ASPSPs simply refuse the PDNG filter.
+    bank.pending["uid-check"] = [{ status: 500, body: { error: "NOT_SUPPORTED" } }];
+
+    const id = await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await job(id)).toMatchObject({ status: "succeeded" });
+    expect(await rows("SELECT * FROM transactions WHERE user_id = ?", [A])).toHaveLength(1);
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toEqual([]);
+    const [l] = await rows("SELECT * FROM bank_account_links WHERE id = ?", [linkId]);
+    expect(l).toMatchObject({ last_booked_date: "2026-09-03", last_error_code: null });
+  }, 60_000);
+
+  it("ignores a pending ledger the bank hands back unlabelled", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    const booked = ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03" });
+    bank.transactions["uid-check"] = [{ body: { transactions: [booked] } }];
+    // The filter ignored: the booked ledger comes back a second time. Showing
+    // it would put every row on the page twice.
+    bank.pending["uid-check"] = [{ body: { transactions: [booked] } }];
+
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A])).toEqual([]);
+    expect(await rows("SELECT * FROM transactions WHERE user_id = ?", [A])).toHaveLength(1);
+  }, 60_000);
+
+  it("keeps the import's audit trail when the pending pass hits a dead consent", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    bank.transactions["uid-check"] = [
+      { body: { transactions: [ebTx({ ref: "r1", amount: "25.50", cd: "DBIT", date: "2026-09-03" })] } },
+    ];
+    // The consent dies between the two requests. The rows are already
+    // committed by then: throwing would skip the audit entry and the
+    // notification for an import that did land, and the retry would dedupe
+    // those rows away and never make it up.
+    bank.pending["uid-check"] = [{ status: 400, body: { error: "EXPIRED_SESSION" } }];
+
+    const id = await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    expect(await job(id)).toMatchObject({ status: "succeeded" });
+    const [entry] = await rows("SELECT * FROM audit_log WHERE action = 'bank_sync_run'");
+    expect(entry).toBeTruthy();
+    expect(JSON.parse(entry.details as string)).toMatchObject({ imported: 1, pendingShown: null });
+    // The booked fetch is the authoritative one; it will report the dead
+    // consent on the next run, before anything is committed.
+    const [l] = await rows("SELECT * FROM bank_account_links WHERE id = ?", [linkId]);
+    expect(l.last_error_code).toBeNull();
+  }, 60_000);
+
+  it("caps how many pending entries one bank can put on the page", async () => {
+    const { connectionId } = await connectedUser();
+    const linkId = await link(connectionId, "acc-check", "uid-check");
+    // A bank answering the PDNG filter with far more than anyone has.
+    bank.pending["uid-check"] = [
+      {
+        body: {
+          transactions: Array.from({ length: 260 }, (_, i) =>
+            ebPending({ ref: `p${i}`, amount: "1.00", cd: "DBIT", date: "2026-09-07" }),
+          ),
+        },
+      },
+    ];
+
+    await enqueueJob(A, "bank.sync_link", { linkId });
+    await drain();
+
+    const pending = await rows("SELECT * FROM pending_transactions WHERE user_id = ?", [A]);
+    expect(pending).toHaveLength(200);
   }, 60_000);
 
   it("pairs a transfer between two synced accounts instead of double-counting", async () => {

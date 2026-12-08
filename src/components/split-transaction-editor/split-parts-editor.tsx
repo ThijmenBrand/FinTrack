@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CategoryPicker } from "@/components/category-picker";
-import { Plus, Minus } from "lucide-react";
+import { Loader2, Plus, Minus } from "lucide-react";
 import type { Category } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
 import { newSplitRow, rebalanceRows, splitCents, type SplitRow } from "./split-rows";
@@ -57,7 +57,9 @@ export function SplitPartsEditor({
 
   return (
     <div className="space-y-3">
-      <div className="space-y-2">
+      {/* The parts are what is being written — letting them be edited mid-save
+          would show a split the server was never asked for. */}
+      <div className={`space-y-2 ${pending ? "pointer-events-none opacity-60" : ""}`}>
         {rows.map((row) => (
           <div key={row.key} className="space-y-1 rounded-md border p-2">
             <div className="flex items-center gap-1.5">
@@ -101,7 +103,7 @@ export function SplitPartsEditor({
         ))}
       </div>
 
-      <Button variant="outline" size="sm" onClick={addRow}>
+      <Button variant="outline" size="sm" onClick={addRow} disabled={pending}>
         <Plus className="h-3.5 w-3.5" />
         {t("tx.split.addPart")}
       </Button>
@@ -129,7 +131,10 @@ export function SplitPartsEditor({
           {t("common.cancel")}
         </Button>
         <Button size="sm" onClick={() => onSave(rows)} disabled={!canSave || pending}>
-          {pending ? t("categorize.saving") : t("common.save")}
+          {/* Saving a split is a write plus the refetch that makes the parts
+              real, so it is slow enough to need more than a changed word. */}
+          {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {pending ? t("common.saving") : t("common.save")}
         </Button>
       </div>
     </div>

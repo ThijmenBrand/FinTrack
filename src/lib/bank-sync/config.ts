@@ -29,6 +29,25 @@ export const SYNC_INTERVAL_MS = 6 * 3_600_000;
 /** A sync re-reads this many days before the newest booking it has, for late bookings. */
 export const SYNC_OVERLAP_DAYS = 5;
 
+/**
+ * How far back a sync asks for PENDING entries. An authorisation the bank has
+ * not booked within two weeks is a stuck one, not something to put on screen,
+ * and a short window keeps the second request cheap.
+ */
+export const PENDING_LOOKBACK_DAYS = 14;
+
+/**
+ * A pending entry no sync has reported for this long stops being shown, and
+ * the next sync sweeps it away. Eight sync intervals, so an entry only
+ * expires once its link has plainly stopped reporting it.
+ *
+ * This is what bounds how wrong the pending table can be. Every other number
+ * in FinTrack can be rebuilt from the bank's booked ledger; a pending entry
+ * cannot, and one nobody is refreshing is a guess about money. Better it goes
+ * quiet by itself than sit on the page looking like fact.
+ */
+export const PENDING_STALE_MS = 48 * 3_600_000;
+
 /** Longest consent we ask for; banks cap it (most at 180 days). */
 export const MAX_CONSENT_DAYS = 180;
 

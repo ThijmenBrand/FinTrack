@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
 import type { Pot, PotBudgetLineInput, PotBudgetLineOption, PotBudgetTree, PotCategory, PotDetails, PotsMonthRollup } from "@/types/api";
 
@@ -121,15 +121,55 @@ export function useDeletePot() {
   });
 }
 
-export function useAddToPot() {
+/** Tags every in-flight pot membership write so a row can find its own. */
+const POT_MEMBERSHIP_KEY = ["pots", "membership"] as const;
+
+/**
+ * True while a pot is still being written for any of these transactions — the
+ * add, the move and the remove alike. Nothing here updates optimistically (the
+ * pot's own totals move too, and guessing those would be worse than waiting),
+ * so this is the only thing between the click and the refreshed list that can
+ * say the click landed.
+ *
+ * Takes a list because a split parent is in a pot through its PARTS: the ids
+ * to watch for it are theirs, not its own.
+ */
+export function useIsPotChanging(transactionIds: string | string[] | null | undefined) {
+  const ids =
+    typeof transactionIds === "string" ? [transactionIds] : (transactionIds ?? []);
+  return (
+    useIsMutating({
+      mutationKey: POT_MEMBERSHIP_KEY,
+      predicate: (m) => {
+        const id = (m.state.variables as { transactionId?: string } | undefined)?.transactionId;
+        return !!id && ids.includes(id);
+      },
+    }) > 0
+  );
+}
+
+/**
+ * `awaitRefresh: false` for a caller that awaits one write after another: the
+ * refetch still fires, but the next write no longer queues behind it. A bulk
+ * add of 50 rows would otherwise refetch the whole list 50 times, once between
+ * each POST. Leave it alone for a single write, where the wait IS the point.
+ */
+export function useAddToPot({ awaitRefresh = true }: { awaitRefresh?: boolean } = {}) {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: POT_MEMBERSHIP_KEY,
     mutationFn: (payload: { potId: string; transactionId: string }) =>
       apiFetch("/api/pots/transactions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
+    // Awaited, so the mutation stays pending until the list actually shows the
+    // pot. Resolving at the POST would end the spinner on a row still reading
+    // "Add to pot", which looks exactly like a click that did nothing.
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["pots"] });
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["pot-picker-transactions"] });
+      const refreshed = Promise.all([
+        qc.invalidateQueries({ queryKey: ["pots"] }),
+        qc.invalidateQueries({ queryKey: ["transactions"] }),
+        qc.invalidateQueries({ queryKey: ["pot-picker-transactions"] }),
+      ]);
+      return awaitRefresh ? refreshed : undefined;
     },
   });
 }
@@ -137,12 +177,15 @@ export function useAddToPot() {
 export function useRemoveFromPot() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: POT_MEMBERSHIP_KEY,
     mutationFn: (payload: { potId: string; transactionId: string }) =>
       apiFetch(`/api/pots/transactions?potId=${payload.potId}&transactionId=${payload.transactionId}`, { method: "DELETE" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["pots"] });
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-    },
+    // Awaited for the same reason as the add above.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["pots"] }),
+        qc.invalidateQueries({ queryKey: ["transactions"] }),
+      ]),
   });
 }
 

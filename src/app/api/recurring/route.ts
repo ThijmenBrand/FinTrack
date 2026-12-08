@@ -188,8 +188,9 @@ export async function POST(request: NextRequest) {
     });
 
     // A plan added for a bill that's already been paying out finds those
-    // payments now, rather than only on the next import.
-    const linked = (await linkMatchingTransactions(id, ownerId)).length;
+    // payments now, rather than only on the next import — and files them under
+    // the plan's own category, where they had none.
+    const linked = (await linkMatchingTransactions(id, ownerId, { fillCategory: true })).length;
 
     return NextResponse.json({ success: true, id, linked }, { status: 201 });
   }, "Failed to create recurring transaction");
@@ -350,7 +351,9 @@ export async function PUT(request: NextRequest) {
       "matchPattern" in updates || "matchField" in updates || "matchDescriptionPattern" in updates;
     const hasRule = "matchPattern" in updates ? updates.matchPattern : existing.matchPattern;
     const linked =
-      ruleChanged && hasRule ? (await linkMatchingTransactions(id, ownerId)).length : 0;
+      ruleChanged && hasRule
+        ? (await linkMatchingTransactions(id, ownerId, { fillCategory: true })).length
+        : 0;
 
     return NextResponse.json({ success: true, linked });
   }, "Failed to update recurring transaction");

@@ -196,6 +196,14 @@ function PotDialogBody({
 
   const save = async () => {
     if (!draft || !validation?.ok) return;
+    // Nothing to write: the draft already is what the pot holds. Clearing the
+    // date and typing the same one back lands here, and a Save that did
+    // nothing and said nothing read as broken — close the editor instead, the
+    // same thing a real save does.
+    if (!dirty) {
+      stopEditing();
+      return;
+    }
     setSaveError(null);
     try {
       const { targetDate, ...payload } = toPayload(draft);
@@ -342,12 +350,16 @@ function PotDialogBody({
                 }
                 role={saveError ? "alert" : undefined}
               >
-                {saveError ?? (dirty && validation && !validation.ok ? t(validation.error) : null)}
+                {saveError ?? (validation && !validation.ok ? t(validation.error) : null)}
               </p>
               <Button variant="outline" size="sm" onClick={stopEditing}>
                 {t("common.cancel")}
               </Button>
-              <Button size="sm" onClick={save} disabled={!dirty || !validation?.ok || saveBudget.isPending}>
+              {/* Enabled whenever the draft is savable, changed or not: a button
+                  that goes dead on its own says nothing about why. What does
+                  disable it — a broken draft, a save in flight — says so right
+                  here, in the message beside it or its own spinner. */}
+              <Button size="sm" onClick={save} disabled={!validation?.ok || saveBudget.isPending}>
                 {saveBudget.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t("pots.budget.save")}
               </Button>

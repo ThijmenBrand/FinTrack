@@ -86,6 +86,10 @@ export async function setRecurringLink({
     .where(and(eq(recurringTransactions.id, plan.id), eq(recurringTransactions.userId, ownerId)));
   return {
     learnedPattern: rule.matchPattern,
+    // No `fillCategory` here: undo-learned-rule unlinks exactly these rows
+    // again and never touches categories, so one filled here would outlive the
+    // link that explained it. The row linked by hand still gets its own (see
+    // the recurring link endpoint).
     alsoLinkedIds: await linkMatchingTransactions(plan.id, ownerId),
   };
 }

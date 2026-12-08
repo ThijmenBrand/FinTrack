@@ -1005,6 +1005,43 @@ describe("recurring plans as sub-categories", () => {
     });
     expect(wrong.status).toBe(400);
   });
+
+  // A plan knows its category, so a row that matched one on its own shouldn't
+  // still come back saying "Categorize" — the same gap
+  // PUT /api/transactions/recurring fills for a link made by hand.
+  it("a hand-entered row takes the category of the plan it matched by itself", async () => {
+    const res = await post({
+      accountId: "acc-private",
+      date: "2026-09-20",
+      description: "Sam contribution",
+      amount: 500,
+      type: "income",
+    });
+    expect(res.status).toBe(201);
+    // "manual", not "rule": no rule said this, so Recalculate All must not
+    // wipe it.
+    expect(await res.json()).toMatchObject({
+      recurringTransactionId: "plan-sam",
+      categoryId: "cat-contrib",
+      categorySource: "manual",
+    });
+  });
+
+  it("leaves the category the user typed in alone", async () => {
+    const res = await post({
+      accountId: "acc-private",
+      date: "2026-09-20",
+      description: "Sam contribution",
+      amount: 500,
+      type: "income",
+      categoryId: "cat-owner",
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      recurringTransactionId: "plan-sam",
+      categoryId: "cat-owner",
+    });
+  });
 });
 
 describe("GET /api/transactions — account set", () => {
