@@ -535,8 +535,15 @@ export function CategorizePopover({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>{triggerElement}</PopoverTrigger>
-      <PopoverContent className="w-80" align="start">
-        <div className="space-y-4">
+      {/* The body scrolls, the buttons don't: a pot with a dozen budget lines
+          makes this taller than the screen, and Save is the one control the
+          user came here for. `p-0` moves the padding onto the two panes so the
+          scrollbar runs the full height instead of floating inside it. */}
+      <PopoverContent
+        className="flex w-80 flex-col overflow-y-hidden p-0"
+        align="start"
+      >
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div>
             <h4 className="font-medium text-sm mb-1">{t("categorize.title")}</h4>
             <p className="text-xs text-muted-foreground break-words">
@@ -573,28 +580,28 @@ export function CategorizePopover({
           {linePicker}
 
           {ruleOptions}
+        </div>
 
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setOpen(false)}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              size="sm"
-              onClick={() =>
-                selectedLineId
-                  ? void saveToLine(selectedLineId, selectedCategoryId)
-                  : handleSave(selectedCategoryId, selectedSubLineId, selectedPlanId, selectedPotCategoryId)
-              }
-              disabled={saving || fileUnderLine.isPending || !selectedCategoryId}
-            >
-              {saving || fileUnderLine.isPending ? t("categorize.saving") : t("common.save")}
-              {!saving && !fileUnderLine.isPending && <Check className="ml-1 h-3 w-3" />}
-            </Button>
-          </div>
+        <div className="flex shrink-0 justify-end gap-2 border-t px-4 py-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setOpen(false)}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            size="sm"
+            onClick={() =>
+              selectedLineId
+                ? void saveToLine(selectedLineId, selectedCategoryId)
+                : handleSave(selectedCategoryId, selectedSubLineId, selectedPlanId, selectedPotCategoryId)
+            }
+            disabled={saving || fileUnderLine.isPending || !selectedCategoryId}
+          >
+            {saving || fileUnderLine.isPending ? t("categorize.saving") : t("common.save")}
+            {!saving && !fileUnderLine.isPending && <Check className="ml-1 h-3 w-3" />}
+          </Button>
         </div>
       </PopoverContent>
     </Popover>
