@@ -49,6 +49,7 @@ import {
   UpcomingMoneyCardSkeleton,
 } from "./_components/upcoming-money-card";
 import { BudgetScopeSelect } from "@/components/budget-scope-select";
+import { WrappedTeaser } from "@/components/wrapped/wrapped-entry";
 import { getI18n } from "@/lib/i18n/server";
 import type { I18n } from "@/lib/i18n/translate";
 
@@ -184,6 +185,10 @@ export default async function DashboardPage({
         pinnedPlanName={fromLink && scopedPlan ? scopedPlan.name : null}
         i18n={i18n}
       />
+
+      {/* In season only, and gone once dismissed — it decides that for itself,
+          from the browser's own record. */}
+      <WrappedTeaser />
 
       <Suspense fallback={<PeriodSummarySkeleton />}>
         <PeriodSummary

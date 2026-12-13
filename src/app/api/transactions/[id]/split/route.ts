@@ -6,6 +6,7 @@ import { withUser } from "@/lib/auth";
 import { apiError } from "@/lib/api-errors";
 import { requireAccountAccess } from "@/lib/account-access";
 import { applySplit, unsplitTransaction, type SplitInput } from "@/lib/transaction-split";
+import { invalidateWrappedForTransactions } from "@/lib/wrapped/invalidate";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -58,6 +59,11 @@ async function handleSplit(request: NextRequest, { params }: Params) {
       source: "manual",
     });
     if (!result.ok) return apiError(result.error, result.status);
+
+    // A split changes how many transactions the year had and which
+    // categories they landed in, both of which the story states outright.
+    await invalidateWrappedForTransactions([id], [userId, ownerId]);
+
     return NextResponse.json({ success: true, childIds: result.childIds });
   }, "Failed to split transaction");
 }
@@ -74,6 +80,9 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
 
     const result = await unsplitTransaction({ parentId: id, ownerId, actorId: userId });
     if (!result.ok) return apiError(result.error, result.status);
+
+    await invalidateWrappedForTransactions([id], [userId, ownerId]);
+
     return NextResponse.json({ success: true });
   }, "Failed to unsplit transaction");
 }

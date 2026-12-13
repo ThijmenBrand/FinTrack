@@ -20,6 +20,7 @@ import {
 import { useBudgets } from "@/hooks/use-budgets";
 import { ALL_BUDGETS, useBudgetScope } from "@/hooks/use-budget-scope";
 import { BudgetScopeSelect } from "@/components/budget-scope-select";
+import { WrappedLink } from "@/components/wrapped/wrapped-entry";
 import { usePreferences } from "@/hooks/use-preferences";
 import { useStatResets } from "@/hooks/use-stat-resets";
 import { useI18n } from "@/lib/i18n/client";
@@ -681,7 +682,12 @@ export default function InsightsPage() {
           the two lines of the title. */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{t("insights.title")}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-bold tracking-tight">{t("insights.title")}</h1>
+            {/* The year in review hangs off Insights because that is where
+                someone already is when they want to look back. */}
+            <WrappedLink />
+          </div>
           <p className="text-sm text-muted-foreground">
             {usingFinancialMonth && (preset === "this_month" || preset === "last_month") && (
               <>

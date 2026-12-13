@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { transactions, reimbursementLinks } from "@/db/schema";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
+import { invalidateWrappedForTransactions } from "@/lib/wrapped/invalidate";
 
 /**
  * The expense ids a POST names, deduplicated — or null when the field isn't a
@@ -105,6 +106,14 @@ export async function POST(request: NextRequest) {
       .set({ type: "reimbursement" })
       .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)));
 
+    // Netting is the point of this write: the expense it pays back stops
+    // counting for its full amount. Both rows, because they can sit in
+    // different accounts with different people reading them.
+    await invalidateWrappedForTransactions(
+      [transactionId, ...expenseIds],
+      [userId],
+    );
+
     return NextResponse.json({ success: true });
   }, "Failed to link reimbursement");
 }
@@ -170,6 +179,8 @@ export async function DELETE(request: NextRequest) {
         .set({ type: "income" })
         .where(and(eq(transactions.id, id), eq(transactions.userId, userId)));
     }
+
+    await invalidateWrappedForTransactions([id], [userId]);
 
     return NextResponse.json({ success: true });
   }, "Failed to unlink reimbursement");

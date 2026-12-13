@@ -334,3 +334,360 @@
     animation: none !important;
   }
 }
+
+/* ─── Wrapped: the year-in-review story ────────────────────────────────────
+   A full-screen viewer, not a working surface, so it brings its own field
+   rather than following the app theme — a half-dark story reads as a bug.
+   Tokens are scoped to .wrapped so nothing leaks into the app's own system.
+
+   The look is the app's own vocabulary enlarged: a deep ink field, figures in
+   tabular numerals, and hairline rules that carry information (a baseline, a
+   zero line, a month tick) rather than decorate. Colour stays semantic —
+   emerald is money in, red is money out, amber is attention — so a slide
+   never invents a meaning the rest of the app doesn't use. */
+.wrapped {
+  --w-ink: oklch(0.12 0.02 250);
+  /* Everything that sits ON the field — chips, bar tracks, hover states, the
+     hairlines — is a veil of light rather than an opaque dark slab. Opaque
+     surfaces punch rectangular holes in the colour behind them and read as
+     pasted on; these let the room through and read as part of it. */
+  --w-ink-raised: oklch(0.92 0.02 250 / 0.13);
+  --w-paper: oklch(0.97 0.01 240);
+  --w-muted: oklch(0.64 0.02 240);
+  --w-rule: oklch(0.95 0.015 240 / 0.26);
+  --w-in: oklch(0.74 0.16 155);
+  --w-out: oklch(0.68 0.19 25);
+  --w-mark: oklch(0.82 0.14 75);
+  --w-blue: oklch(0.68 0.17 250);
+
+  /* The field's own four, and NOT the accents above. The accents are chosen
+     to be read as text on ink; a mass of one of them behind the type, even
+     blurred and dimmed, lands around L 0.45 and leaves the figure standing
+     on a surface nearly as light as itself. These are the same four hues
+     taken down to a lightness a white figure can sit on, and pushed on chroma
+     so what is left still reads as colour rather than as grey. */
+  --w-field-blue: oklch(0.4 0.17 255);
+  --w-field-in: oklch(0.39 0.14 158);
+  --w-field-out: oklch(0.4 0.18 25);
+  --w-field-mark: oklch(0.43 0.13 72);
+  /* Whichever of the four a slide is about. Set per slide. */
+  --w-accent: var(--w-blue);
+
+  background: var(--w-ink);
+  color: var(--w-paper);
+}
+
+/* The slide is a measured column, centred in the field — on a wide screen a
+   full-bleed story leaves half the window empty and reads as a layout fault,
+   and a line of body text 1200px long is unreadable either way. The column is
+   also what the display type is sized against: `cqi`, not `vw`, so a figure
+   can never grow past the column holding it. */
+.wrapped-slide {
+  container-type: inline-size;
+}
+/* ─── The field ───────────────────────────────────────────────────────────
+   The room the story is told in: three blurred colour masses, a set of
+   turning arcs, a scrim that protects the type, and grain over everything.
+   See src/components/wrapped/wrapped-field.tsx for why each layer is there. */
+.wrapped-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Solid circles under a heavy blur, not radial gradients: a plain
+   `background-color` is the only form of this that can TRANSITION, and the
+   colour has to travel from one slide's accent to the next's. */
+.wrapped-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(72px);
+  will-change: transform;
+  transition: background-color 1200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.wrapped-blob-a {
+  width: 62vmax;
+  height: 62vmax;
+  top: -20vmax;
+  left: -12vmax;
+  opacity: 0.78;
+  animation: wrapped-drift-a 31s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.wrapped-blob-b {
+  width: 56vmax;
+  height: 56vmax;
+  right: -14vmax;
+  bottom: -16vmax;
+  opacity: 0.68;
+  animation: wrapped-drift-b 43s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+/* Deliberately off to the right: the slide column is a left-aligned measure,
+   and a mass sitting behind the figure is the one place a blur costs the
+   story contrast it can't spare. */
+.wrapped-blob-c {
+  width: 46vmax;
+  height: 46vmax;
+  top: 26%;
+  left: 74%;
+  opacity: 0.6;
+  animation: wrapped-drift-c 37s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* Prime-ish periods and three different paths, so the three masses never
+   return to the same arrangement twice in a sitting. */
+@keyframes wrapped-drift-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(16vw, 9vh, 0) scale(1.14);
+  }
+  66% {
+    transform: translate3d(-5vw, 18vh, 0) scale(0.92);
+  }
+}
+@keyframes wrapped-drift-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  40% {
+    transform: translate3d(-14vw, -12vh, 0) scale(1.18);
+  }
+  72% {
+    transform: translate3d(7vw, -4vh, 0) scale(0.9);
+  }
+}
+@keyframes wrapped-drift-c {
+  0%,
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+  45% {
+    transform: translate3d(-72%, -22%, 0) scale(1.26);
+  }
+  78% {
+    transform: translate3d(-28%, -66%, 0) scale(0.86);
+  }
+}
+
+/* The arcs. Centred, square, and allowed to run off the short edge — a
+   complete circle sitting politely inside the frame reads as a diagram. */
+.wrapped-rings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(128vmin, 1100px);
+  height: min(128vmin, 1100px);
+  transform: translate(-50%, -50%);
+  opacity: 0.6;
+}
+.wrapped-ring-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: wrapped-spin;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.wrapped-ring {
+  stroke: var(--w-accent);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: stroke 1200ms cubic-bezier(0.4, 0, 0.2, 1);
+  animation: wrapped-ring-in 1500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes wrapped-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes wrapped-ring-in {
+  from {
+    opacity: 0;
+    transform: scale(0.62);
+  }
+  to {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+}
+
+/* Contrast insurance. The blobs are saturated and the figures are the whole
+   point, so the room is dimmed — hardest at the edges, where nothing is
+   read, and enough in the middle to hold a figure against any accent. */
+.wrapped-scrim {
+  position: absolute;
+  inset: 0;
+  /* A pool of ink under the column, thinning fast towards the edges where
+     the colour is allowed to be at full strength and nothing is read. */
+  background: radial-gradient(
+    ellipse 70% 85% at 28% 52%,
+    oklch(0.1 0.02 250 / 0.62) 0%,
+    oklch(0.1 0.02 250 / 0.3) 55%,
+    oklch(0.09 0.02 250 / 0.08) 100%
+  );
+}
+
+/* Film grain: a tiled noise bitmap jumped between eight offsets at 12fps.
+   Stepping a transform is the cheap way to do this — regenerating noise per
+   frame is not — and it also breaks up the banding a 72px blur leaves on a
+   dark field. */
+.wrapped-grain {
+  position: absolute;
+  inset: -22%;
+  opacity: 0.42;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: wrapped-grain 800ms steps(1, end) infinite;
+}
+@keyframes wrapped-grain {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  12.5% {
+    transform: translate3d(-6%, -4%, 0);
+  }
+  25% {
+    transform: translate3d(5%, -7%, 0);
+  }
+  37.5% {
+    transform: translate3d(-3%, 6%, 0);
+  }
+  50% {
+    transform: translate3d(7%, 3%, 0);
+  }
+  62.5% {
+    transform: translate3d(-7%, 1%, 0);
+  }
+  75% {
+    transform: translate3d(2%, -6%, 0);
+  }
+  87.5% {
+    transform: translate3d(-4%, 5%, 0);
+  }
+}
+
+/* ─── The display figure: the one loud thing on a slide ──────────────────── */
+.wrapped-figure {
+  font-size: clamp(3rem, 14cqi, 7.5rem);
+  line-height: 0.9;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+.wrapped-figure-sm {
+  font-size: clamp(1.5rem, 7cqi, 2.75rem);
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+/* The build-up.
+
+   A figure that simply appears has no arrival, and the arrival is the whole
+   reason the slide is held for six seconds. Three things happen at once and
+   finish at different times: the glyphs climb into place out of a blur; the
+   digits count; and an accent glow burns off as the count lands. The glow is
+   driven by `data-rolling`, so it fades on the real last frame of the count
+   rather than on a timing guess.
+
+   The glyphs deliberately sit in a span of their own and NOT behind a
+   clipping mask. A mask gives a sharper arrival, but `overflow: hidden` cuts
+   the glow square at the mask's edge, and a figure in a faintly glowing
+   rectangle reads as a selected div rather than as light. */
+.wrapped-figure-glyphs {
+  display: inline-block;
+  transition: text-shadow 820ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wrapped-figure-build .wrapped-figure-glyphs {
+  animation: wrapped-glyph-rise 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--w-delay, 0ms);
+}
+.wrapped-figure-build[data-rolling] .wrapped-figure-glyphs {
+  text-shadow: 0 0 0.38em
+    color-mix(in oklch, var(--w-accent) 60%, transparent);
+}
+@keyframes wrapped-glyph-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.68em);
+    filter: blur(14px);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* One orchestrated entrance per slide: the pieces arrive in reading order,
+   once, and then the slide is still. */
+@keyframes wrapped-rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.985);
+  }
+}
+@keyframes wrapped-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes wrapped-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes wrapped-rule {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+.wrapped-rise {
+  animation: wrapped-rise 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wrapped-grow-x {
+  transform-origin: left center;
+  animation: wrapped-grow-x 860ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wrapped-grow-y {
+  transform-origin: bottom center;
+  animation: wrapped-grow-y 820ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wrapped-rule-in {
+  animation: wrapped-rule 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wrapped-progress-fill {
+  transition: width 120ms linear;
+}
+
+/* Asked for less motion, given less motion — but not less story. The room
+   keeps its colour and the arcs keep their shape; only the movement stops,
+   and every figure is simply there (see use-count-up.ts). */
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-rise,
+  .wrapped-grow-x,
+  .wrapped-grow-y,
+  .wrapped-rule-in,
+  .wrapped-blob,
+  .wrapped-grain,
+  .wrapped-ring,
+  .wrapped-ring-spin,
+  .wrapped-figure-build .wrapped-figure-glyphs {
+    animation: none;
+  }
+  .wrapped-ring {
+    opacity: 0.45;
+  }
+  .wrapped-progress-fill,
+  .wrapped-figure-glyphs {
+    transition: none;
+  }
+}

@@ -7,6 +7,7 @@ import { withUser } from "@/lib/auth";
 import { requireAccountAccess } from "@/lib/account-access";
 import { setRecurringLink } from "@/lib/recurring-link";
 import { logDataEvent } from "@/lib/audit";
+import { invalidateWrappedForTransactions } from "@/lib/wrapped/invalidate";
 
 // PUT /api/transactions/recurring — link or unlink a transaction to a recurring plan.
 // Pass `recurringTransactionId: null` to clear the link. What a link remembers
@@ -137,6 +138,13 @@ export async function PUT(request: NextRequest) {
     } catch (err) {
       console.error("Inheriting the plan's category failed:", err);
     }
+
+    // Which plan a row belongs to is the whole "quietly, every month" slide,
+    // and linking one row can carry others with it.
+    await invalidateWrappedForTransactions(
+      [transactionId, ...alsoLinkedIds],
+      [userId, ownerId],
+    );
 
     return NextResponse.json({ success: true, learnedPattern, alsoLinkedIds });
   }, "Failed to update recurring link");

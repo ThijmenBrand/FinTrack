@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { statResets } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
+import { invalidateWrapped } from "@/lib/wrapped/invalidate";
 import { listStatResets } from "@/lib/stat-reset";
 import { isIsoDate, MAX_NOTE_LENGTH } from "@/lib/validation";
 
@@ -45,6 +46,10 @@ export async function POST(request: NextRequest) {
         note: rawNote || null,
       });
     }
+    // A reset decides whether the comparison slide exists at all, and
+    // Insights stops showing its own at the same moment — a Wrapped slide
+    // contradicting it is the bug the reset handling exists to prevent.
+    await invalidateWrapped([userId]);
     return NextResponse.json(await listStatResets(userId));
   }, "Failed to add reset point");
 }
@@ -59,6 +64,10 @@ export async function DELETE(request: NextRequest) {
     await db
       .delete(statResets)
       .where(and(eq(statResets.id, id), eq(statResets.userId, userId)));
+    // A reset decides whether the comparison slide exists at all, and
+    // Insights stops showing its own at the same moment — a Wrapped slide
+    // contradicting it is the bug the reset handling exists to prevent.
+    await invalidateWrapped([userId]);
     return NextResponse.json(await listStatResets(userId));
   }, "Failed to remove reset point");
 }

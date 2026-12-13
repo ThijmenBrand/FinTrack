@@ -266,6 +266,10 @@ export async function DELETE(request: NextRequest) {
       "step_up_grants",
       "step_up_challenges",
       "jobs",
+      // Derived stories, rebuilt from transactions on demand — but a row left
+      // behind would hold a whole year of the deleted user's figures in its
+      // JSON payload.
+      "wrapped_snapshots",
     ]) {
       await db.run(sql`DELETE FROM ${sql.identifier(table)} WHERE user_id = ${id}`);
     }
