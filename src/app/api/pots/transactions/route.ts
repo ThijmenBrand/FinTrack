@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/api-errors";
 import { db } from "@/db";
-import { transactions, transactionGroups } from "@/db/schema";
+import { accounts, transactions, transactionGroups } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
+import { firstCurrencyClash } from "@/lib/one-currency";
 
 // POST /api/pots/transactions — add transaction to pot
 export async function POST(request: NextRequest) {
@@ -30,11 +31,34 @@ export async function POST(request: NextRequest) {
     // A split parent is a pure wrapper — it can't join a pot itself (its
     // children can, individually, same as any normal transaction).
     const [target] = await db
-      .select({ id: transactions.id, isSplitParent: transactions.isSplitParent })
+      .select({
+        id: transactions.id,
+        isSplitParent: transactions.isSplitParent,
+        currency: accounts.currency,
+      })
       .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)));
     if (target?.isSplitParent) {
       return apiError("api.splitParentAction", 409);
+    }
+
+    // A pot sums its rows and draws the total in one currency (see
+    // @/lib/one-currency), so every row in it has to be in that currency.
+    // An empty pot takes whatever arrives first.
+    if (target) {
+      const held = await db
+        .selectDistinct({ currency: accounts.currency })
+        .from(transactions)
+        .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+        .where(and(eq(transactions.groupId, potId), eq(transactions.userId, userId)));
+      const clash = firstCurrencyClash([...held.map((h) => h.currency), target.currency]);
+      if (clash) {
+        return apiError("api.potCurrencyMismatch", 409, {
+          held: clash.held,
+          incoming: clash.incoming,
+        });
+      }
     }
 
     await db

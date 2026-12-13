@@ -11,7 +11,7 @@ import {
   transactionAttachments,
   type Account,
 } from "@/db/schema";
-import { eq, and, lt, gte, lte, inArray, isNull, isNotNull } from "drizzle-orm";
+import { eq, and, lt, gte, lte, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import {
   detectTransfers,
   loadTransferCategories,
@@ -20,6 +20,7 @@ import {
   TRANSFER_WINDOW_DAYS,
   withinTransferWindow,
 } from "@/lib/detect-transfers";
+import { normalizeCurrency } from "@/lib/one-currency";
 import {
   canSplitImportRow,
   matchesRule,
@@ -428,12 +429,32 @@ export async function commitImport(opts: CommitImportOptions): Promise<CommitImp
   // audit log records the actor.
   const batchId = crypto.randomUUID();
 
-  // Only allow pot assignments to pots the owner actually owns
+  // Only allow pot assignments to pots the owner actually owns — and that this
+  // account's currency can join. A pot sums its rows into one total drawn in
+  // one currency (see @/lib/one-currency), and this import carries one
+  // account's rows, so a pot already holding another currency is not one of
+  // them. `held` is null for a pot with no rows yet: it takes whatever comes.
   const ownerPots = await db
-    .select({ id: transactionGroups.id })
+    .select({
+      id: transactionGroups.id,
+      // The correlation is written out rather than interpolated from the
+      // column: a Drizzle column renders unqualified here, and "id" is
+      // ambiguous against the join's own tables.
+      held: sql<string | null>`(
+        SELECT a.currency FROM transactions t
+        JOIN accounts a ON a.id = t.account_id
+        WHERE t.group_id = "transaction_groups"."id" AND t.user_id = ${ownerId}
+        LIMIT 1
+      )`,
+    })
     .from(transactionGroups)
     .where(eq(transactionGroups.userId, ownerId));
-  const ownerPotIds = new Set(ownerPots.map((p) => p.id));
+  const accountCurrency = normalizeCurrency(account.currency);
+  const ownerPotIds = new Set(
+    ownerPots
+      .filter((p) => p.held === null || normalizeCurrency(p.held) === accountCurrency)
+      .map((p) => p.id),
+  );
 
   // Pre-fetch active rules so we can detect, per row, whether an incoming
   // categoryId is the result of a rule match (auto) or a user override during

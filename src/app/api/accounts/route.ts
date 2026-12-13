@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/api-errors";
 import { db } from "@/db";
-import { accounts, bankAccountLinks, transactions } from "@/db/schema";
+import { accounts, bankAccountLinks, budgetPlans, transactionGroups, transactions } from "@/db/schema";
 import { eq, sum, count, and } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { logDataEvent } from "@/lib/audit";
@@ -216,6 +216,37 @@ export async function PUT(request: NextRequest) {
         .limit(1);
       if (fed) {
         return apiError("api.bankCurrencyLocked", 409, { currency: access.account.currency.toUpperCase() });
+      }
+
+      // The same trap one level up. A pot and a budget plan each add their
+      // rows into one total, and nothing converts between currencies (see
+      // @/lib/one-currency), so both refuse a mix when it is made. Changing
+      // the currency here would make that mix afterwards, behind the guard —
+      // and the totals would read wrong by the exchange rate with nothing on
+      // screen to say so. Whatever holds the account has to let go first.
+      // Never detach it here: an account that quietly left its budget is the
+      // kind of thing you notice a month later, in numbers you now distrust.
+      const held = access.account.currency.toUpperCase();
+      if (access.account.budgetId) {
+        const [plan] = await db
+          .select({ name: budgetPlans.name })
+          .from(budgetPlans)
+          .where(and(eq(budgetPlans.id, access.account.budgetId), eq(budgetPlans.userId, ownerId)))
+          .limit(1);
+        if (plan) {
+          return apiError("api.budgetCurrencyLocked", 409, { currency: held, budget: plan.name });
+        }
+      }
+      // The join is the "row of this account is in a pot" test: a row with no
+      // group_id has no pot to join against.
+      const [parked] = await db
+        .select({ name: transactionGroups.name })
+        .from(transactions)
+        .innerJoin(transactionGroups, eq(transactionGroups.id, transactions.groupId))
+        .where(and(eq(transactions.accountId, id), eq(transactions.userId, ownerId)))
+        .limit(1);
+      if (parked) {
+        return apiError("api.potCurrencyLocked", 409, { currency: held, pot: parked.name });
       }
     }
 

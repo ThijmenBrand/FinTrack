@@ -11,6 +11,7 @@ import { getUserPreferences } from "@/lib/preferences";
 import { getFinancialMonthRange } from "@/lib/financial-month";
 import { clearLedger } from "@/lib/budget-ledger-db";
 import { memberSharePercents } from "@/lib/budget-split";
+import { firstCurrencyClash } from "@/lib/one-currency";
 
 const MAX_NAME_LENGTH = 60;
 const MAX_SHARE_MEMBERS = 50;
@@ -293,7 +294,7 @@ async function setPlanAccounts(
 ): Promise<string | null> {
   if (accountIds.length > 0) {
     const owned = await db
-      .select({ id: accounts.id, type: accounts.type })
+      .select({ id: accounts.id, type: accounts.type, currency: accounts.currency })
       .from(accounts)
       .where(and(eq(accounts.userId, userId), inArray(accounts.id, accountIds)));
     if (owned.length !== accountIds.length) return "Account not found";
@@ -301,6 +302,12 @@ async function setPlanAccounts(
       (a) => !(BUDGETABLE_ACCOUNT_TYPES as readonly string[]).includes(a.type),
     );
     if (invalid) return "Only checking and joint accounts can be added to a budget";
+    // A plan adds its accounts' spending up and shows one total, and nothing
+    // here converts between currencies (see @/lib/one-currency).
+    const clash = firstCurrencyClash(owned.map((a) => a.currency));
+    if (clash) {
+      return `A budget can only hold accounts in one currency (found ${clash.held} and ${clash.incoming})`;
+    }
   }
 
   await db.transaction(async (tx) => {

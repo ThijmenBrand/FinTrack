@@ -74,6 +74,33 @@ describe("POST /api/budget-plans", () => {
     expect(res.status).toBe(400);
   });
 
+  // A plan adds its accounts' spending up and shows one total, and nothing
+  // converts between currencies. See @/lib/one-currency.
+  it("refuses a plan spanning two currencies, and creates nothing", async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO accounts (id, user_id, name, type, currency, initial_balance, sort_order, created_at, updated_at)
+            VALUES ('r-usd', ?, 'Revolut USD', 'checking', 'USD', 0, 1, ?, ?)`,
+      args: [USER, now, now],
+    });
+    const { POST } = await import("./route");
+    const res = await POST(
+      new Request("http://x/api/budget-plans", {
+        method: "POST",
+        body: JSON.stringify({ name: "Main", accountIds: ["r-check", "r-usd"] }),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      }) as any,
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/one currency/i);
+    // The plan is rolled back, and neither account was attached to it.
+    expect((await testDb.client.execute("SELECT id FROM budget_plans")).rows).toHaveLength(0);
+    const attached = await testDb.client.execute(
+      "SELECT id FROM accounts WHERE budget_id IS NOT NULL",
+    );
+    expect(attached.rows).toHaveLength(0);
+  });
+
   it("leaves allocations alone when a plan already exists", async () => {
     const { POST } = await import("./route");
     const mk = (name: string) =>
