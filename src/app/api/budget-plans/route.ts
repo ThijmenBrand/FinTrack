@@ -11,6 +11,7 @@ import { getUserPreferences } from "@/lib/preferences";
 import { getFinancialMonthRange } from "@/lib/financial-month";
 import { clearLedger } from "@/lib/budget-ledger-db";
 import { memberSharePercents } from "@/lib/budget-split";
+import { firstCurrencyClash } from "@/lib/one-currency";
 
 const MAX_NAME_LENGTH = 60;
 const MAX_SHARE_MEMBERS = 50;
@@ -281,6 +282,43 @@ async function listPlans(userId: string) {
 }
 
 /**
+ * Whether `accountIds` may be a plan's membership: all the caller's, all
+ * budgetable, and all in one currency. Returns an error message, or null.
+ *
+ * Split out from the write so PUT can refuse before it has changed anything
+ * else about the plan. Learning the accounts were wrong from a save that has
+ * already renamed the plan, or made it the main one, is a confusing way to
+ * be told — and the client treats the 400 as "nothing happened".
+ *
+ * Takes a reader so the write can run it again inside its own transaction,
+ * where a currency that changed between the check and the write cannot slip
+ * past.
+ */
+async function validatePlanAccounts(
+  reader: Pick<typeof db, "select">,
+  userId: string,
+  accountIds: string[],
+): Promise<string | null> {
+  if (accountIds.length === 0) return null;
+  const owned = await reader
+    .select({ id: accounts.id, type: accounts.type, currency: accounts.currency })
+    .from(accounts)
+    .where(and(eq(accounts.userId, userId), inArray(accounts.id, accountIds)));
+  if (owned.length !== accountIds.length) return "Account not found";
+  const invalid = owned.find(
+    (a) => !(BUDGETABLE_ACCOUNT_TYPES as readonly string[]).includes(a.type),
+  );
+  if (invalid) return "Only checking and joint accounts can be added to a budget";
+  // A plan adds its accounts' spending up and shows one total, and nothing
+  // here converts between currencies (see @/lib/one-currency).
+  const clash = firstCurrencyClash(owned.map((a) => a.currency));
+  if (clash) {
+    return `A budget can only hold accounts in one currency (found ${clash.held} and ${clash.incoming})`;
+  }
+  return null;
+}
+
+/**
  * Replace a plan's account membership with `accountIds`. Membership is
  * exclusive (accounts.budgetId), so assigning an account silently moves it out
  * of whichever plan held it. Only checking/joint accounts are assignable.
@@ -291,19 +329,12 @@ async function setPlanAccounts(
   planId: string,
   accountIds: string[],
 ): Promise<string | null> {
-  if (accountIds.length > 0) {
-    const owned = await db
-      .select({ id: accounts.id, type: accounts.type })
-      .from(accounts)
-      .where(and(eq(accounts.userId, userId), inArray(accounts.id, accountIds)));
-    if (owned.length !== accountIds.length) return "Account not found";
-    const invalid = owned.find(
-      (a) => !(BUDGETABLE_ACCOUNT_TYPES as readonly string[]).includes(a.type),
-    );
-    if (invalid) return "Only checking and joint accounts can be added to a budget";
-  }
-
+  let rejected: string | null = null;
   await db.transaction(async (tx) => {
+    // Re-checked in here, not just by the caller: between a check outside
+    // this transaction and these writes, an account's currency can change.
+    rejected = await validatePlanAccounts(tx, userId, accountIds);
+    if (rejected) return;
     // Detach accounts that are no longer members…
     await tx
       .update(accounts)
@@ -323,7 +354,7 @@ async function setPlanAccounts(
         .where(and(eq(accounts.userId, userId), inArray(accounts.id, accountIds)));
     }
   });
-  return null;
+  return rejected;
 }
 
 // GET /api/budget-plans — all plans with their member accounts
@@ -510,6 +541,24 @@ export async function PUT(request: NextRequest) {
       return apiError("api.budgetPlanNotFound", 404);
     }
 
+    // The editor saves the name, the main-plan flag and the membership in one
+    // request, so the membership is checked before any of them is written:
+    // refusing it afterwards would leave the plan renamed or promoted behind
+    // an error the client reads as "nothing happened". setPlanAccounts checks
+    // again inside its own transaction, which is what actually holds.
+    if (accountIds !== undefined) {
+      if (!Array.isArray(accountIds) || accountIds.some((v) => typeof v !== "string")) {
+        return NextResponse.json(
+          { error: "accountIds must be an array of account ids" },
+          { status: 400 },
+        );
+      }
+      const invalidAccounts = await validatePlanAccounts(db, userId, accountIds);
+      if (invalidAccounts) {
+        return NextResponse.json({ error: invalidAccounts }, { status: 400 });
+      }
+    }
+
     if (name !== undefined) {
       if (!validName(name)) {
         return apiError("api.nameLength", 400, { max: MAX_NAME_LENGTH });
@@ -536,12 +585,6 @@ export async function PUT(request: NextRequest) {
     }
 
     if (accountIds !== undefined) {
-      if (!Array.isArray(accountIds) || accountIds.some((v) => typeof v !== "string")) {
-        return NextResponse.json(
-          { error: "accountIds must be an array of account ids" },
-          { status: 400 },
-        );
-      }
       const accountError = await setPlanAccounts(userId, id, accountIds);
       if (accountError) {
         return NextResponse.json({ error: accountError }, { status: 400 });

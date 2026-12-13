@@ -577,3 +577,94 @@ describe("POST /api/transactions/upload/commit — sub-categories", () => {
     expect(rows.every((r) => r.sub_line_id === null)).toBe(true);
   });
 });
+
+// An import carries one account's rows, and a pot sums its rows into one
+// total drawn in one currency (see @/lib/one-currency). A pot already holding
+// another currency is dropped the same way a pot the user doesn't own is:
+// the row still imports, it just doesn't join that pot.
+describe("POST /api/transactions/upload/commit — a pot holds one currency", () => {
+  beforeEach(async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO accounts (id, user_id, name, type, currency, initial_balance, sort_order, created_at, updated_at)
+            VALUES ('acc-usd', ?, 'Revolut USD', 'checking', 'USD', 0, 1, ?, ?)`,
+      args: [OWNER, now, now],
+    });
+    await testDb.client.execute({
+      sql: `INSERT INTO transaction_groups (id, user_id, name, created_at)
+            VALUES ('pot-eur', ?, 'Costa Rica', ?), ('pot-empty', ?, 'Japan', ?)`,
+      args: [OWNER, now, OWNER, now],
+    });
+    // The euro row that settles pot-eur's currency.
+    await testDb.client.execute({
+      sql: `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, group_id, created_at)
+            VALUES ('tx-eur', ?, 'acc-1', '2026-12-06', 'Flight', -300, 'expense', 'pot-eur', ?)`,
+      args: [OWNER, now],
+    });
+  });
+
+  const importedGroupId = async (description: string) =>
+    (
+      await testDb.client.execute({
+        sql: `SELECT group_id FROM transactions WHERE user_id = ? AND description = ?`,
+        args: [OWNER, description],
+      })
+    ).rows[0].group_id;
+
+  it("drops the pot assignment when the pot already holds another currency", async () => {
+    const res = await commit([row({ description: "Hotel", groupId: "pot-eur" })], "acc-usd");
+    expect(res.status).toBe(200);
+    expect(await importedGroupId("Hotel")).toBeNull();
+  });
+
+  it("takes the assignment when the pot is empty — the first row sets the currency", async () => {
+    const res = await commit([row({ description: "Hotel", groupId: "pot-empty" })], "acc-usd");
+    expect(res.status).toBe(200);
+    expect(await importedGroupId("Hotel")).toBe("pot-empty");
+  });
+
+  it("still takes the assignment when the currencies agree", async () => {
+    const res = await commit([row({ description: "Car rental", groupId: "pot-eur" })], "acc-1");
+    expect(res.status).toBe(200);
+    expect(await importedGroupId("Car rental")).toBe("pot-eur");
+  });
+});
+
+// A pot left mixed from before the one-currency rule. Reading one of its
+// rows' currencies could pick the one that happens to agree and let the
+// import join a pot the pots route would refuse; the eligibility test looks
+// for a clashing row instead.
+describe("POST /api/transactions/upload/commit — a pot left mixed from before", () => {
+  beforeEach(async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO accounts (id, user_id, name, type, currency, initial_balance, sort_order, created_at, updated_at)
+            VALUES ('acc-usd', ?, 'Revolut USD', 'checking', 'USD', 0, 1, ?, ?)`,
+      args: [OWNER, now, now],
+    });
+    await testDb.client.execute({
+      sql: `INSERT INTO transaction_groups (id, user_id, name, created_at)
+            VALUES ('pot-mixed', ?, 'Costa Rica', ?)`,
+      args: [OWNER, now],
+    });
+    // Written straight to the table: the API would refuse this pairing now.
+    await testDb.client.execute({
+      sql: `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, group_id, created_at)
+            VALUES ('mix-eur', ?, 'acc-1', '2026-12-01', 'Flight', -300, 'expense', 'pot-mixed', ?),
+                   ('mix-usd', ?, 'acc-usd', '2026-12-02', 'Hotel', -220, 'expense', 'pot-mixed', ?)`,
+      args: [OWNER, now, OWNER, now],
+    });
+  });
+
+  it("drops the assignment even for an import matching one of its currencies", async () => {
+    const res = await commit([row({ description: "Car rental", groupId: "pot-mixed" })], "acc-1");
+    expect(res.status).toBe(200);
+    const [imported] = (
+      await testDb.client.execute({
+        sql: `SELECT group_id FROM transactions WHERE user_id = ? AND description = 'Car rental'`,
+        args: [OWNER],
+      })
+    ).rows;
+    expect(imported.group_id).toBeNull();
+  });
+});

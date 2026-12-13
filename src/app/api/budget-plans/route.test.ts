@@ -74,6 +74,33 @@ describe("POST /api/budget-plans", () => {
     expect(res.status).toBe(400);
   });
 
+  // A plan adds its accounts' spending up and shows one total, and nothing
+  // converts between currencies. See @/lib/one-currency.
+  it("refuses a plan spanning two currencies, and creates nothing", async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO accounts (id, user_id, name, type, currency, initial_balance, sort_order, created_at, updated_at)
+            VALUES ('r-usd', ?, 'Revolut USD', 'checking', 'USD', 0, 1, ?, ?)`,
+      args: [USER, now, now],
+    });
+    const { POST } = await import("./route");
+    const res = await POST(
+      new Request("http://x/api/budget-plans", {
+        method: "POST",
+        body: JSON.stringify({ name: "Main", accountIds: ["r-check", "r-usd"] }),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      }) as any,
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/one currency/i);
+    // The plan is rolled back, and neither account was attached to it.
+    expect((await testDb.client.execute("SELECT id FROM budget_plans")).rows).toHaveLength(0);
+    const attached = await testDb.client.execute(
+      "SELECT id FROM accounts WHERE budget_id IS NOT NULL",
+    );
+    expect(attached.rows).toHaveLength(0);
+  });
+
   it("leaves allocations alone when a plan already exists", async () => {
     const { POST } = await import("./route");
     const mk = (name: string) =>
@@ -521,5 +548,64 @@ describe("cost-split key — one percentage per person", () => {
       (p: { id: string }) => p.id === "their-plan",
     );
     expect(shared.sharePercent).toBe(30);
+  });
+});
+
+// A mixed-currency membership is refused, and the editor sends the name, the
+// main-plan flag and the membership in one save — so the refusal has to come
+// before any of them lands. See @/lib/one-currency.
+describe("PUT /api/budget-plans — a rejected membership changes nothing", () => {
+  const call = async (method: "POST" | "PUT", body: unknown) => {
+    const mod = await import("./route");
+    const handler = method === "POST" ? mod.POST : mod.PUT;
+    const res = await handler(
+      new Request("http://x/api/budget-plans", {
+        method,
+        body: JSON.stringify(body),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      }) as any,
+    );
+    return { status: res.status, body: await res.json() };
+  };
+
+  it("leaves the name alone when the accounts span two currencies", async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO accounts (id, user_id, name, type, currency, initial_balance, sort_order, created_at, updated_at)
+            VALUES ('r-usd', ?, 'Revolut USD', 'checking', 'USD', 0, 1, ?, ?)`,
+      args: [USER, now, now],
+    });
+    const created = await call("POST", { name: "Household", accountIds: ["r-check"] });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+
+    const res = await call("PUT", { id, name: "Renamed", accountIds: ["r-check", "r-usd"] });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/one currency/i);
+
+    // The name never moved, and the membership is untouched.
+    const [plan] = (await testDb.client.execute({
+      sql: `SELECT name FROM budget_plans WHERE id = ?`,
+      args: [id],
+    })).rows;
+    expect(plan.name).toBe("Household");
+    const attached = await testDb.client.execute({
+      sql: `SELECT id FROM accounts WHERE budget_id = ?`,
+      args: [id],
+    });
+    expect(attached.rows.map((r) => r.id)).toEqual(["r-check"]);
+  });
+
+  it("still saves the name and the membership together when they agree", async () => {
+    const created = await call("POST", { name: "Household", accountIds: [] });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+
+    expect((await call("PUT", { id, name: "Renamed", accountIds: ["r-check"] })).status).toBe(200);
+    const [plan] = (await testDb.client.execute({
+      sql: `SELECT name FROM budget_plans WHERE id = ?`,
+      args: [id],
+    })).rows;
+    expect(plan.name).toBe("Renamed");
   });
 });

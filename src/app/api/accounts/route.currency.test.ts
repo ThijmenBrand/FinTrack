@@ -133,3 +133,89 @@ describe("changing an account's currency", () => {
     expect(row).toMatchObject({ name: "Revolut EUR", currency: "EUR" });
   });
 });
+
+// A pot and a budget plan each add their rows into one total and nothing
+// converts between currencies, so both refuse a mix when it is made. Changing
+// the currency here would make that mix afterwards, behind the guard — which
+// is the same silent failure this file exists for. See @/lib/one-currency.
+describe("changing the currency of an account a pot or budget counts on", () => {
+  async function account(currency = "EUR") {
+    const res = await post({ name: "Revolut", type: "checking", currency });
+    return res.body.id as string;
+  }
+
+  /** The account joins a budget plan, as adding it to one leaves things. */
+  async function putInBudget(accountId: string) {
+    const now = new Date().toISOString();
+    await exec(
+      `INSERT INTO budget_plans (id, user_id, name, is_main, created_at, updated_at)
+       VALUES ('cur-plan', ?, 'Household', 1, ?, ?)`,
+      [USER, now, now],
+    );
+    await exec(`UPDATE accounts SET budget_id = 'cur-plan' WHERE id = ?`, [accountId]);
+  }
+
+  /** A row on the account, parked in a pot. */
+  async function parkRowInPot(accountId: string) {
+    const now = new Date().toISOString();
+    await exec(
+      `INSERT INTO transaction_groups (id, user_id, name, created_at)
+       VALUES ('cur-pot', ?, 'Costa Rica', ?)`,
+      [USER, now],
+    );
+    await exec(
+      `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, group_id, created_at)
+       VALUES ('cur-tx', ?, ?, '2026-12-06', 'Exchanged to USD', -480, 'expense', 'cur-pot', ?)`,
+      [USER, accountId, now],
+    );
+  }
+
+  it("is refused while the account is in a budget, and names the budget", async () => {
+    const id = await account();
+    await putInBudget(id);
+    const res = await put({ id, currency: "USD" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/Household/);
+    expect(await currencyOf(id)).toBe("EUR");
+  });
+
+  it("is refused while a row of its sits in a pot, and names the pot", async () => {
+    const id = await account();
+    await parkRowInPot(id);
+    const res = await put({ id, currency: "USD" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/Costa Rica/);
+    expect(await currencyOf(id)).toBe("EUR");
+  });
+
+  // The refusal is about THIS account being load-bearing, not about a pot or
+  // a budget existing somewhere in the user's data.
+  it("goes through when the pot and the budget hold another account's rows", async () => {
+    const other = await account();
+    const id = await account("EUR");
+    await putInBudget(other);
+    await parkRowInPot(other);
+    expect((await put({ id, currency: "USD" })).status).toBe(200);
+    expect(await currencyOf(id)).toBe("USD");
+  });
+
+  it("leaves a row of the account alone when it is in no pot", async () => {
+    const id = await account();
+    const now = new Date().toISOString();
+    await exec(
+      `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, created_at)
+       VALUES ('cur-loose', ?, ?, '2026-12-06', 'Groceries', -20, 'expense', ?)`,
+      [USER, id, now],
+    );
+    expect((await put({ id, currency: "USD" })).status).toBe(200);
+    expect(await currencyOf(id)).toBe("USD");
+  });
+
+  it("leaves other edits alone, and re-sending the same currency stays a no-op", async () => {
+    const id = await account();
+    await putInBudget(id);
+    expect((await put({ id, name: "Revolut EUR", currency: "eur" })).status).toBe(200);
+    const [row] = (await exec(`SELECT name, currency FROM accounts WHERE id = ?`, [id])).rows;
+    expect(row).toMatchObject({ name: "Revolut EUR", currency: "EUR" });
+  });
+});

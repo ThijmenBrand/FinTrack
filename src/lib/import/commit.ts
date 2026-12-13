@@ -11,7 +11,7 @@ import {
   transactionAttachments,
   type Account,
 } from "@/db/schema";
-import { eq, and, lt, gte, lte, inArray, isNull, isNotNull } from "drizzle-orm";
+import { eq, and, lt, gte, lte, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import { invalidateWrapped } from "@/lib/wrapped/invalidate";
 import {
   detectTransfers,
@@ -21,6 +21,7 @@ import {
   TRANSFER_WINDOW_DAYS,
   withinTransferWindow,
 } from "@/lib/detect-transfers";
+import { normalizeCurrency } from "@/lib/one-currency";
 import {
   canSplitImportRow,
   matchesRule,
@@ -429,12 +430,38 @@ export async function commitImport(opts: CommitImportOptions): Promise<CommitImp
   // audit log records the actor.
   const batchId = crypto.randomUUID();
 
-  // Only allow pot assignments to pots the owner actually owns
+  // Only allow pot assignments to pots the owner actually owns — and that this
+  // account's currency can join. A pot sums its rows into one total drawn in
+  // one currency (see @/lib/one-currency), and this import carries one
+  // account's rows, so a pot already holding another currency is not one of
+  // them.
+  //
+  // The subquery looks for a row this account CLASHES with rather than
+  // reading one row's currency and comparing here: a pot left mixed from
+  // before this rule has several, and an arbitrary one could be the one that
+  // happens to agree — which would let the import in where the pot route
+  // refuses the same destination. Null means no clashing row, so an empty
+  // pot and a pot that already agrees are both still eligible.
+  const accountCurrency = normalizeCurrency(account.currency);
   const ownerPots = await db
-    .select({ id: transactionGroups.id })
+    .select({
+      id: transactionGroups.id,
+      // The correlation is written out rather than interpolated from the
+      // column: a Drizzle column renders unqualified here, and "id" is
+      // ambiguous against the join's own tables.
+      clashing: sql<string | null>`(
+        SELECT a.currency FROM transactions t
+        JOIN accounts a ON a.id = t.account_id
+        WHERE t.group_id = "transaction_groups"."id" AND t.user_id = ${ownerId}
+          AND UPPER(COALESCE(NULLIF(a.currency, ''), 'EUR')) <> ${accountCurrency}
+        LIMIT 1
+      )`,
+    })
     .from(transactionGroups)
     .where(eq(transactionGroups.userId, ownerId));
-  const ownerPotIds = new Set(ownerPots.map((p) => p.id));
+  const ownerPotIds = new Set(
+    ownerPots.filter((p) => p.clashing === null).map((p) => p.id),
+  );
 
   // Pre-fetch active rules so we can detect, per row, whether an incoming
   // categoryId is the result of a rule match (auto) or a user override during
