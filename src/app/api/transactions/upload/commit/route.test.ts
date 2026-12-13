@@ -629,3 +629,42 @@ describe("POST /api/transactions/upload/commit — a pot holds one currency", ()
     expect(await importedGroupId("Car rental")).toBe("pot-eur");
   });
 });
+
+// A pot left mixed from before the one-currency rule. Reading one of its
+// rows' currencies could pick the one that happens to agree and let the
+// import join a pot the pots route would refuse; the eligibility test looks
+// for a clashing row instead.
+describe("POST /api/transactions/upload/commit — a pot left mixed from before", () => {
+  beforeEach(async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO accounts (id, user_id, name, type, currency, initial_balance, sort_order, created_at, updated_at)
+            VALUES ('acc-usd', ?, 'Revolut USD', 'checking', 'USD', 0, 1, ?, ?)`,
+      args: [OWNER, now, now],
+    });
+    await testDb.client.execute({
+      sql: `INSERT INTO transaction_groups (id, user_id, name, created_at)
+            VALUES ('pot-mixed', ?, 'Costa Rica', ?)`,
+      args: [OWNER, now],
+    });
+    // Written straight to the table: the API would refuse this pairing now.
+    await testDb.client.execute({
+      sql: `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, group_id, created_at)
+            VALUES ('mix-eur', ?, 'acc-1', '2026-12-01', 'Flight', -300, 'expense', 'pot-mixed', ?),
+                   ('mix-usd', ?, 'acc-usd', '2026-12-02', 'Hotel', -220, 'expense', 'pot-mixed', ?)`,
+      args: [OWNER, now, OWNER, now],
+    });
+  });
+
+  it("drops the assignment even for an import matching one of its currencies", async () => {
+    const res = await commit([row({ description: "Car rental", groupId: "pot-mixed" })], "acc-1");
+    expect(res.status).toBe(200);
+    const [imported] = (
+      await testDb.client.execute({
+        sql: `SELECT group_id FROM transactions WHERE user_id = ? AND description = 'Car rental'`,
+        args: [OWNER],
+      })
+    ).rows;
+    expect(imported.group_id).toBeNull();
+  });
+});

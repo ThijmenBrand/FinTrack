@@ -434,27 +434,33 @@ export async function commitImport(opts: CommitImportOptions): Promise<CommitImp
   // account's currency can join. A pot sums its rows into one total drawn in
   // one currency (see @/lib/one-currency), and this import carries one
   // account's rows, so a pot already holding another currency is not one of
-  // them. `held` is null for a pot with no rows yet: it takes whatever comes.
+  // them.
+  //
+  // The subquery looks for a row this account CLASHES with rather than
+  // reading one row's currency and comparing here: a pot left mixed from
+  // before this rule has several, and an arbitrary one could be the one that
+  // happens to agree — which would let the import in where the pot route
+  // refuses the same destination. Null means no clashing row, so an empty
+  // pot and a pot that already agrees are both still eligible.
+  const accountCurrency = normalizeCurrency(account.currency);
   const ownerPots = await db
     .select({
       id: transactionGroups.id,
       // The correlation is written out rather than interpolated from the
       // column: a Drizzle column renders unqualified here, and "id" is
       // ambiguous against the join's own tables.
-      held: sql<string | null>`(
+      clashing: sql<string | null>`(
         SELECT a.currency FROM transactions t
         JOIN accounts a ON a.id = t.account_id
         WHERE t.group_id = "transaction_groups"."id" AND t.user_id = ${ownerId}
+          AND UPPER(COALESCE(NULLIF(a.currency, ''), 'EUR')) <> ${accountCurrency}
         LIMIT 1
       )`,
     })
     .from(transactionGroups)
     .where(eq(transactionGroups.userId, ownerId));
-  const accountCurrency = normalizeCurrency(account.currency);
   const ownerPotIds = new Set(
-    ownerPots
-      .filter((p) => p.held === null || normalizeCurrency(p.held) === accountCurrency)
-      .map((p) => p.id),
+    ownerPots.filter((p) => p.clashing === null).map((p) => p.id),
   );
 
   // Pre-fetch active rules so we can detect, per row, whether an incoming

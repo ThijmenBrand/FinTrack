@@ -161,3 +161,47 @@ describe("POST /api/pots/transactions — one currency per pot", () => {
     expect(await groupIdOf("tx-eur-2")).toBe("pot-1");
   });
 });
+
+// A pot that was already mixed before the one-currency rule existed. The
+// rule still refuses, and the message has to name the currency of the row
+// being added — not whichever of the pot's own currencies came back first.
+describe("POST /api/pots/transactions — a pot left mixed from before", () => {
+  beforeEach(async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO accounts (id, user_id, name, type, currency, initial_balance, sort_order, created_at, updated_at)
+            VALUES ('acc-usd', ?, 'Revolut USD', 'checking', 'USD', 0, 1, ?, ?)`,
+      args: [USER, now, now],
+    });
+    // Written straight to the table: the API would refuse this pairing now.
+    await testDb.client.execute({
+      sql: `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, group_id, created_at)
+            VALUES ('mix-eur', ?, 'acc-1', '2026-12-01', 'Flight', -300, 'expense', 'pot-1', ?),
+                   ('mix-usd', ?, 'acc-usd', '2026-12-02', 'Hotel', -220, 'expense', 'pot-1', ?)`,
+      args: [USER, now, USER, now],
+    });
+  });
+
+  it("names the added row's own currency, not another row's", async () => {
+    const now = new Date().toISOString();
+    await testDb.client.execute({
+      sql: `INSERT INTO transactions (id, user_id, account_id, date, description, amount, type, created_at)
+            VALUES ('add-eur', ?, 'acc-1', '2026-12-06', 'Car rental', -150, 'expense', ?)`,
+      args: [USER, now],
+    });
+
+    const res = await post({ potId: "pot-1", transactionId: "add-eur" });
+    expect(res.status).toBe(409);
+    const { error } = await res.json();
+    // The row added is EUR; the pot's clashing currency is USD. Reading these
+    // the other way round is the bug this covers.
+    expect(error).toMatch(/holds USD/);
+    expect(error).toMatch(/in EUR/);
+
+    const row = await testDb.client.execute({
+      sql: `SELECT group_id FROM transactions WHERE id = 'add-eur' AND user_id = ?`,
+      args: [USER],
+    });
+    expect(row.rows[0].group_id).toBeNull();
+  });
+});
