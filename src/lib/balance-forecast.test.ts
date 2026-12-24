@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  habitualTransfers,
+  learnTransfers,
   lowestPoint,
   projectBalance,
   shiftDays,
   typicalWeek,
+  type TransferLeg,
 } from "./balance-forecast";
 
 const END = "2026-06-28";
@@ -46,16 +47,19 @@ describe("typicalWeek", () => {
   });
 });
 
-describe("habitualTransfers", () => {
+describe("learnTransfers", () => {
   const leg = (date: string, amount: number, counterpartId: string | null = "joint") => ({
     date,
     amount,
     counterpartId,
   });
+  const learn = (legs: TransferLeg[], asOf: string, today: string, until: string, start = "2020-01-01") =>
+    learnTransfers(legs, () => start, asOf, today, until);
+  const standing = (...args: Parameters<typeof learn>) => learn(...args).dated;
   const steady = [leg("2026-03-26", -300), leg("2026-04-26", -300), leg("2026-05-26", -350)];
 
   it("carries a monthly transfer on, starting this month if it is still to come", () => {
-    expect(habitualTransfers(steady, "2026-06-10", "2026-06-10", "2026-08-01")).toEqual([
+    expect(standing(steady, "2026-06-10", "2026-06-10", "2026-08-01")).toEqual([
       { date: "2026-06-26", amount: -300 },
       { date: "2026-07-26", amount: -300 },
     ]);
@@ -63,32 +67,75 @@ describe("habitualTransfers", () => {
 
   it("does not repeat a month that already had its transfer", () => {
     const legs = [...steady, leg("2026-06-05", -300)];
-    expect(habitualTransfers(legs, "2026-06-10", "2026-06-10", "2026-08-01").map((e) => e.date)).toEqual([
+    expect(standing(legs, "2026-06-10", "2026-06-10", "2026-08-01").map((e) => e.date)).toEqual([
       "2026-07-26",
     ]);
   });
 
   it("keeps a habit alive when the last statement isn't imported yet", () => {
     expect(
-      habitualTransfers(steady, "2026-06-22", "2026-07-20", "2026-08-01").map((e) => e.date),
+      standing(steady, "2026-06-22", "2026-07-20", "2026-08-01").map((e) => e.date),
     ).toEqual(["2026-07-26"]);
-    expect(habitualTransfers(steady, "2026-07-20", "2026-07-20", "2026-08-01")).toEqual([]);
+    expect(standing(steady, "2026-07-20", "2026-07-20", "2026-08-01")).toEqual([]);
   });
 
   it("needs all three months, the same account and the same direction", () => {
-    expect(habitualTransfers(steady.slice(1), "2026-06-10", "2026-06-10", "2026-08-01")).toEqual([]);
+    expect(standing(steady.slice(1), "2026-06-10", "2026-06-10", "2026-08-01")).toEqual([]);
     const mixed = [steady[0], leg("2026-04-26", -300, "savings"), leg("2026-05-26", 300)];
-    expect(habitualTransfers(mixed, "2026-06-10", "2026-06-10", "2026-08-01")).toEqual([]);
+    expect(standing(mixed, "2026-06-10", "2026-06-10", "2026-08-01")).toEqual([]);
   });
 
   it("clamps the 31st to a short month and crosses the year", () => {
     const legs = [leg("2026-08-31", 50), leg("2026-10-31", 50), leg("2026-09-30", 50)];
-    expect(habitualTransfers(legs, "2026-11-10", "2026-11-10", "2027-02-28").map((e) => e.date)).toEqual([
+    expect(standing(legs, "2026-11-10", "2026-11-10", "2027-02-28").map((e) => e.date)).toEqual([
       "2026-11-30",
       "2026-12-31",
       "2027-01-31",
       "2027-02-28",
     ]);
+  });
+});
+
+describe("learnTransfers, without a rhythm", () => {
+  const TODAY = "2026-12-24";
+  const topUp = (date: string, amount: number) => ({ date, amount, counterpartId: "save" });
+  const learn = (legs: TransferLeg[], start = "2026-04-01") =>
+    learnTransfers(legs, () => start, TODAY, TODAY, "2027-03-24");
+
+  it("averages top-ups that skip a month instead of dropping them", () => {
+    const learned = learn(
+      ["04", "05", "06", "07", "08", "09", "11"].map((m) => topUp(`2026-${m}-15`, m === "09" ? 1200 : 600)),
+    );
+    expect(learned.dated).toEqual([]);
+    // 4800 over eight months and 24 days of December: 547, recent months first.
+    expect(learned.monthlyIn).toBeGreaterThan(480);
+    expect(learned.monthlyIn).toBeLessThan(600);
+  });
+
+  it("averages top-ups that come every month but always differ", () => {
+    const learned = learn([topUp("2026-09-03", 200), topUp("2026-10-20", 1000), topUp("2026-11-11", 600)], "2026-09-01");
+    expect(learned.dated).toEqual([]);
+    // 1800 over three months and 24 days: 477.
+    expect(learned.monthlyIn).toBeGreaterThan(430);
+    expect(learned.monthlyIn).toBeLessThan(520);
+  });
+
+  it("gives the other account the exact opposite", () => {
+    const legs = [topUp("2026-07-03", 200), topUp("2026-09-20", 1000), topUp("2026-11-11", 600)];
+    const other = learn(legs.map((l) => ({ ...l, amount: -l.amount })));
+    expect(other.monthlyOut).toBe(learn(legs).monthlyIn);
+    expect(other.monthlyIn).toBe(0);
+  });
+
+  it("does not repeat one big move of savings", () => {
+    const months = ["06", "08", "09", "11"];
+    const withMove = [...months.map((m) => topUp(`2026-${m}-15`, 300)), topUp("2026-10-02", 20000)];
+    expect(learn(withMove).monthlyIn).toBeLessThan(400);
+    expect(learn([topUp("2026-10-02", 20000)]).monthlyIn).toBe(0);
+  });
+
+  it("lets go of transfers that stopped", () => {
+    expect(learn(["04", "05", "07", "08"].map((m) => topUp(`2026-${m}-15`, 300))).monthlyIn).toBe(0);
   });
 });
 

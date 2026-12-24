@@ -203,7 +203,7 @@ export const en = {
   "accounts.forecast.noEveryday": "No regular spending outside your plans",
   "accounts.forecast.noHistory": "Too little history to estimate spending",
   "accounts.forecast.noIncoming": "no money planned in",
-  "accounts.forecast.explain": "Dotted is expected: recurring plans at what they really cost, payments that keep coming back, pots with a date, and your other spending.",
+  "accounts.forecast.explain": "Dotted is expected: recurring plans at what they really cost, payments that keep coming back, transfers between your accounts, pots with a date, and your other spending.",
   "accounts.forecast.learned": "Spending is learned from up to {months} months of your history, seasons included. The shaded area is how far off: 8 in 10 forecasts of past months stayed within it. It covers spending, not a plan that changes.",
   "accounts.forecast.dearer": "{month} usually {amount} more",
   "accounts.forecast.cheaper": "{month} usually {amount} less",

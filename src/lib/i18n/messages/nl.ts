@@ -197,7 +197,7 @@ export const nl: Record<MessageKey, string> = {
   "accounts.forecast.noEveryday": "Geen regelmatige uitgaven buiten je vaste posten",
   "accounts.forecast.noHistory": "Te weinig historie om uitgaven te schatten",
   "accounts.forecast.noIncoming": "geen inkomend geld gepland",
-  "accounts.forecast.explain": "Gestippeld is de verwachting: terugkerende betalingen voor wat ze echt kosten, betalingen die steeds terugkomen, potjes met een datum en je overige uitgaven.",
+  "accounts.forecast.explain": "Gestippeld is de verwachting: terugkerende betalingen voor wat ze echt kosten, betalingen die steeds terugkomen, overboekingen tussen je rekeningen, potjes met een datum en je overige uitgaven.",
   "accounts.forecast.learned": "Je uitgaven zijn geleerd uit maximaal {months} maanden geschiedenis, inclusief seizoenen. Het gekleurde vlak is de marge: 8 van de 10 voorspellingen van eerdere maanden bleven erbinnen. Die gaat over uitgaven, niet over een vaste post die verandert.",
   "accounts.forecast.dearer": "{month} meestal {amount} meer",
   "accounts.forecast.cheaper": "{month} meestal {amount} minder",

@@ -104,8 +104,9 @@ describe("getBalanceForecast", () => {
       await tx("main", date, -70);
       await tx("main", date, -500, { groupId: "pot" });
       await tx("main", date, -500, { recurringTransactionId: "gone" });
-      await tx("main", date, -500, { type: "internal_transfer" });
     }
+    // Once: a transfer that keeps happening is carried on.
+    await tx("main", iso(-1), -500, { type: "internal_transfer" });
     // The first day of history has to reach back the full thirteen weeks.
     await tx("main", iso(-100), 1);
 
@@ -250,5 +251,67 @@ describe("getBalanceForecast", () => {
     for (let i = 0; i < 6; i++) await tx("main", iso(-3 - i * 17), -30, { name: "Gym" });
     await tx("main", iso(-125), 1);
     expect((await forecast()).weeklySpend).toBe(0);
+  });
+
+  /** The `day`th of the month `back` months ago. */
+  const inMonth = (back: number, day: number) => {
+    const [y, m] = TODAY.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1 - back, day)).toISOString().slice(0, 10);
+  };
+  /** €1800 a month, eight months long, at shops with no rhythm of their own. */
+  async function spend1800() {
+    for (let back = 1; back <= 8; back++) {
+      for (const day of [3, 8, 13, 18, 23, 28]) {
+        await tx("main", inMonth(back, day), -300, { name: `Shop ${back}-${day}` });
+      }
+    }
+  }
+  const change = (f: { points: { value: number }[] }) => f.points.at(-1)!.value - f.points[0].value;
+
+  it("keeps an account near zero that irregular top-ups keep near zero", async () => {
+    await spend1800();
+    // Nothing two months ago, double the month before that.
+    for (const [back, amount] of [[1, 1800], [3, 3600], [4, 1800], [5, 1800], [6, 1800], [7, 1800], [8, 1800]]) {
+      await transfer("save", "main", inMonth(back, 15), amount);
+    }
+    const [main, save] = [await forecast(), await forecast("save")];
+    // Without the top-ups this fell by about 5400.
+    expect(Math.abs(change(main))).toBeLessThan(600);
+    expect(main.hasIncoming).toBe(true);
+    expect(main.weeklySpend).toBeGreaterThan(400);
+    // The money has to come from somewhere.
+    expect(change(save)).toBeLessThan(-4500);
+  });
+
+  it("counts top-ups that alternate between two savings accounts", async () => {
+    await db.insert(accounts).values({ id: "save2", userId: ME, name: "Savings 2", type: "savings", initialBalance: 0 });
+    await spend1800();
+    for (let back = 1; back <= 8; back++) {
+      await transfer(back % 2 ? "save" : "save2", "main", inMonth(back, 15), 1800);
+    }
+    expect(Math.abs(change(await forecast()))).toBeLessThan(600);
+  });
+
+  it("counts a planned transfer once when its payments were never linked", async () => {
+    await plan("row", -500, 15);
+    await testDb.client.execute(`UPDATE recurring_transactions SET frequency = 'monthly'`);
+    for (let back = 1; back <= 6; back++) await transfer("main", "save", inMonth(back, 15), 500);
+    const [main, save] = [await forecast(), await forecast("save")];
+    const drops = main.points.filter((p, i) => i > 0 && p.value !== main.points[i - 1].value);
+    expect(change(main)).toBe(-500 * drops.length);
+    expect(drops.length).toBeLessThanOrEqual(4);
+    expect(change(save)).toBe(500 * drops.length);
+  });
+
+  it("keeps a transfer to an account that isn't forecast, planned over there", async () => {
+    await plan("deposit", 100, 15, "etf");
+    for (const back of [1, 2, 3]) {
+      const [a, b] = [`tx-${++seq}`, `tx-${++seq}`];
+      await tx("main", tenth(back), -100, { id: a, type: "internal_transfer", linkedTransactionId: b });
+      await tx("etf", tenth(back), 100, {
+        id: b, type: "internal_transfer", linkedTransactionId: a, recurringTransactionId: "deposit",
+      });
+    }
+    expect(change(await forecast())).toBeLessThanOrEqual(-200);
   });
 });

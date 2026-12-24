@@ -12,16 +12,18 @@ import { memberAccountIds, visibleTransactions } from "@/lib/account-access";
 import { getAccountBalances } from "@/lib/account-balances";
 import { isCashAccount } from "@/lib/account-kinds";
 import {
-  habitualTransfers,
+  IRREGULAR_MONTHS,
+  learnTransfers,
   lowestPoint,
   projectBalance,
   shiftDays,
   typicalWeek,
   type DatedAmount,
+  type LearnedTransfers,
   type TransferLeg,
 } from "@/lib/balance-forecast";
 import { findRhythms, learnPlanAmount } from "@/lib/payment-rhythm";
-import { rowMatchesPlan } from "@/lib/recurring-match";
+import { findRecurringForRow, rowMatchesPlan, type MatchableRow } from "@/lib/recurring-match";
 import { generateOccurrences, isOccurrencePaid } from "@/lib/recurring";
 import { excludeSplitChildren, excludeSplitParents } from "@/lib/split-sql";
 import { daysInMonth, learnSpending, shiftMonth, type SpendingModel } from "@/lib/spending-model";
@@ -39,8 +41,8 @@ const HISTORY_YEARS = 5;
 /** A month this much dearer or cheaper than normal is worth pointing out. */
 const NOTABLE_SHARE = 0.15;
 const NOTABLE_MIN = 50;
-/** Reaches back over the three full calendar months a transfer habit needs. */
-const TRANSFER_LOOKBACK_DAYS = 125 + IMPORT_LAG_DAYS;
+/** Reaches back over every full calendar month transfers are learned from. */
+const TRANSFER_LOOKBACK_DAYS = (IRREGULAR_MONTHS + 1) * 31 + IMPORT_LAG_DAYS;
 
 const DAYS_PER_MONTH = 365.25 / 12;
 
@@ -88,8 +90,9 @@ function notableMonths(
  * today's balance to `months` from now.
  *
  * What moves a line: recurring plans at what they really cost, transactions
- * already entered with a future date, transfers that happen every month, payees
- * that charge or pay on a steady beat, pots with a target date, and the rest of
+ * already entered with a future date, transfers between accounts (standing ones
+ * on their day, irregular top-ups at their usual monthly amount), payees that
+ * charge or pay on a steady beat, pots with a target date, and the rest of
  * the spending as `spending-model.ts` learned it, seasons included. Every past
  * row feeds exactly one of these, so no euro is counted twice.
  *
@@ -177,8 +180,15 @@ export async function getBalanceForecast(
         date: transactions.date,
         amount: transactions.amount,
         planId: transactions.recurringTransactionId,
+        name: transactions.name,
+        description: transactions.description,
+        recurringExcludedPlanId: transactions.recurringExcludedPlanId,
         counterpartId: other.accountId,
         counterpartPlanId: other.recurringTransactionId,
+        counterpartAmount: other.amount,
+        counterpartName: other.name,
+        counterpartDescription: other.description,
+        counterpartExcludedPlanId: other.recurringExcludedPlanId,
       })
       .from(transactions)
       .leftJoin(other, eq(other.id, transactions.linkedTransactionId))
@@ -302,23 +312,52 @@ export async function getBalanceForecast(
 
   // ── Transfers ──
   // A plan covers one side of a transfer. When the other side has no plan of
-  // its own it still receives the money, so the plan is mirrored there.
-  const habits = new Map<string, TransferLeg[]>();
+  // its own it still receives the money, so the plan is mirrored there. A leg
+  // the plan would claim but was never linked to is the plan's all the same.
+  const planOf = (linked: string | null, row: MatchableRow) =>
+    linked ?? findRecurringForRow(row, plans);
+  const unplannedLegs = new Map<string, TransferLeg[]>();
   const mirrored = new Set<string>();
   for (const leg of legs) {
-    if (leg.planId) continue;
-    if (leg.counterpartPlanId) {
-      const key = `${leg.accountId}:${leg.counterpartPlanId}`;
+    if (planOf(leg.planId, leg)) continue;
+    // Plans on an account that isn't forecast weren't loaded, so there is
+    // nothing to mirror and the leg itself has to speak.
+    const counterpartPlan =
+      leg.counterpartId && events.has(leg.counterpartId)
+        ? planOf(leg.counterpartPlanId, {
+            accountId: leg.counterpartId,
+            amount: leg.counterpartAmount!,
+            name: leg.counterpartName,
+            description: leg.counterpartDescription!,
+            recurringExcludedPlanId: leg.counterpartExcludedPlanId,
+          })
+        : null;
+    if (counterpartPlan) {
+      const key = `${leg.accountId}:${counterpartPlan}`;
       if (mirrored.has(key)) continue;
       mirrored.add(key);
-      const due = planEvents.get(leg.counterpartPlanId) ?? [];
+      const due = planEvents.get(counterpartPlan) ?? [];
       add(leg.accountId, due.map((e) => ({ date: e.date, amount: -e.amount })));
       continue;
     }
-    habits.set(leg.accountId, [...(habits.get(leg.accountId) ?? []), leg]);
+    const list = unplannedLegs.get(leg.accountId);
+    if (list) list.push(leg);
+    else unplannedLegs.set(leg.accountId, [leg]);
   }
-  for (const [accountId, list] of habits) {
-    add(accountId, habitualTransfers(list, completeUntil(newest, today), today, until));
+  const firstDay = (accountId: string | null) =>
+    spans.find((s) => s.accountId === accountId)?.first ?? "";
+  const transfers = new Map<string, LearnedTransfers>();
+  for (const [accountId, list] of unplannedLegs) {
+    const learned = learnTransfers(
+      list,
+      (counterpartId) =>
+        [firstDay(accountId), firstDay(counterpartId), cutoff ?? ""].reduce((a, b) => (a > b ? a : b)),
+      completeUntil(newest, today),
+      today,
+      until,
+    );
+    add(accountId, learned.dated);
+    transfers.set(accountId, learned);
   }
 
   // ── Already entered, dated ahead ──
@@ -421,10 +460,12 @@ export async function getBalanceForecast(
       }),
     );
 
+    const moved = transfers.get(account.id);
+    const topUps = (moved?.monthlyIn ?? 0) - (moved?.monthlyOut ?? 0);
     const points = projectBalance(
       account.currentBalance - ahead,
       own,
-      (date) => (spendIn.get(date.slice(0, 7)) ?? 0) / daysInMonth(date.slice(0, 7)),
+      (date) => ((spendIn.get(date.slice(0, 7)) ?? 0) - topUps) / daysInMonth(date.slice(0, 7)),
       today,
       until,
     ).map((p, i) => ({
@@ -439,7 +480,8 @@ export async function getBalanceForecast(
       points,
       lowest: lowestPoint(points),
       weeklySpend: model ? (model.level / DAYS_PER_MONTH) * 7 : young,
-      hasIncoming: own.some((e) => e.amount > 0) || (income?.level ?? 0) >= 1,
+      hasIncoming:
+        own.some((e) => e.amount > 0) || (income?.level ?? 0) >= 1 || (moved?.monthlyIn ?? 0) >= 1,
       learnedMonths: model?.months ?? 0,
       notable: model?.seasonal ? notableMonths(model, spending, coming.slice(1)) : [],
     };
