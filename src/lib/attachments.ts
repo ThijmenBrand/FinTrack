@@ -1,10 +1,7 @@
 /** Receipt/attachment constraints — shared by the upload route and the pickers. */
 import { detectImageType, type ImageType } from "@/lib/avatar";
 
-// 4 MB, the same ceiling as avatars, and for a platform reason rather than a
-// product one: a Vercel Function rejects a request body over 4.5 MB itself,
-// before this handler runs, with an opaque HTML 413 the client can't translate.
-// Anything above that is a limit we could never actually honour.
+// 4 MB, the same ceiling as avatars.
 export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 /** Per transaction. A receipt, its invoice and a warranty card is three, not thirty. */
 export const MAX_ATTACHMENTS_PER_TRANSACTION = 10;

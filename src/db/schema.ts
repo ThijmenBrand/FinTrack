@@ -847,8 +847,8 @@ export const reimbursementLinks = sqliteTable("reimbursement_links", {
 ]);
 
 // ─── Transaction Attachments ────────────────────────────────────────────────
-// Receipts, invoices and the like. The bytes live in the private Vercel Blob
-// store under `attachments/`; this row holds the pathname plus what the UI
+// Receipts, invoices and the like. The bytes live in the private file
+// store (src/lib/file-store.ts) under `attachments/`; this row holds the pathname plus what the UI
 // needs to render a tile without fetching the file.
 export const transactionAttachments = sqliteTable("transaction_attachments", {
   id: text("id")
