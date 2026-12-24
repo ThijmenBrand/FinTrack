@@ -237,7 +237,7 @@ export async function DELETE(request: NextRequest) {
     if (!owned) return apiError("api.splitRuleNotFound", 404);
 
     // Both in one transaction. The schema declares ON DELETE cascade on
-    // split_rule_lines.rule_id, but hosted libsql doesn't guarantee
+    // split_rule_lines.rule_id, but we don't rely on
     // foreign_keys=ON, so the lines are removed explicitly — and failing
     // between the two statements would strand them.
     await db.transaction(async (tx) => {

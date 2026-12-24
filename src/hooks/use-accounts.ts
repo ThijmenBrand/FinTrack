@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
-import type { Account } from "@/types/api";
+import type { Account, AccountBalanceForecast } from "@/types/api";
 
 export function useAccounts() {
   return useQuery({
@@ -67,5 +67,17 @@ export function useAccountBalanceSeries(months: number) {
     queryKey: ["accounts", "balance-series", months],
     queryFn: () => apiFetch<AccountBalanceSeries[]>(`/api/accounts/balance-series?months=${months}`),
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Where each cash account is heading. Plans and pots feed it too and are
+ *  edited on other pages, so it is refetched whenever the chart mounts. */
+export function useAccountBalanceForecast(months: number, enabled = true) {
+  return useQuery({
+    queryKey: ["accounts", "balance-forecast", months],
+    queryFn: () => apiFetch<AccountBalanceForecast[]>(`/api/accounts/balance-forecast?months=${months}`),
+    placeholderData: (prev) => prev,
+    staleTime: 0,
+    enabled,
   });
 }

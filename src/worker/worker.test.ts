@@ -236,7 +236,7 @@ async function link(connectionId: string, accountId: string, uid: string, syncFr
 }
 
 /**
- * Run `fn` with foreign keys off — the way hosted libsql may well behave, as
+ * Run `fn` with foreign keys off — the case the code must not depend on, as
  * handlers/credentials.ts says in as many words. `db` and `adminDb` share one
  * connection, so this is the connection the handlers use. Without it ON
  * DELETE CASCADE quietly does the cleanup these tests exist to check, and

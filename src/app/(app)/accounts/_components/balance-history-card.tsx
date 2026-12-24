@@ -12,11 +12,16 @@ import {
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PotSaldoGraph, type GraphLine } from "@/components/pot-saldo-graph";
-import { useAccountBalanceSeries, type AccountBalanceSeries } from "@/hooks/use-accounts";
+import {
+  useAccountBalanceForecast,
+  useAccountBalanceSeries,
+  type AccountBalanceSeries,
+} from "@/hooks/use-accounts";
 import { accountLineColor } from "@/lib/account-colors";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
+import type { AccountBalanceForecast } from "@/types/api";
 
 const RANGES: { value: string; labelKey: MessageKey; srKey: MessageKey }[] = [
   { value: "1", labelKey: "accountBalance.rangeShort1", srKey: "accountBalance.range1" },
@@ -26,12 +31,20 @@ const RANGES: { value: string; labelKey: MessageKey; srKey: MessageKey }[] = [
   { value: "24", labelKey: "accountBalance.rangeShort24", srKey: "accountBalance.range24" },
 ];
 
+const AHEAD: { value: string; labelKey: MessageKey; srKey: MessageKey }[] = [
+  { value: "0", labelKey: "accounts.forecast.off", srKey: "accounts.forecast.off" },
+  { value: "3", labelKey: "accountBalance.rangeShort3", srKey: "accounts.forecast.ahead3" },
+  { value: "6", labelKey: "accountBalance.rangeShort6", srKey: "accounts.forecast.ahead6" },
+  { value: "12", labelKey: "accountBalance.rangeShort12", srKey: "accounts.forecast.ahead12" },
+];
+const NO_FORECAST: AccountBalanceForecast[] = [];
+
 const TOTAL_ID = "__total";
 const TOTAL_COLOR = "var(--color-foreground, #0f172a)";
 
 /**
  * Balance per account over time, the same lines the dashboard card draws (same
- * query, same colors). Compact on the page; the expand button opens the same
+ * query, same colors), carried on dotted into the months ahead. Compact on the page; the expand button opens the same
  * chart large with a range switch and a total line. Which lines are on is
  * shared between the two, so the modal opens on what you were looking at.
  */
@@ -40,6 +53,7 @@ export function BalanceHistoryCard() {
   const [hidden, setHidden] = useState<Set<string>>(() => new Set([TOTAL_ID]));
   const [expanded, setExpanded] = useState(false);
   const { data: series, isLoading } = useAccountBalanceSeries(6);
+  const { data: forecast = NO_FORECAST } = useAccountBalanceForecast(3);
 
   const toggle = (id: string) =>
     setHidden((prev) => {
@@ -85,13 +99,19 @@ export function BalanceHistoryCard() {
       </div>
 
       <div className="px-3 pt-2">
-        <Chart series={series} hidden={hidden} height={160} />
+        <Chart series={series} forecast={forecast} hidden={hidden} height={160} />
       </div>
 
       <Legend
         series={series}
         hidden={hidden}
         onToggle={toggle}
+        className="border-t px-5 py-3"
+      />
+      <Outlook
+        series={series}
+        forecast={forecast}
+        hidden={hidden}
         className="border-t px-5 py-3"
       />
 
@@ -114,6 +134,13 @@ function ExpandedBody({
   const { t } = useI18n();
   const [months, setMonths] = useState("6");
   const { data: series = [], isFetching } = useAccountBalanceSeries(Number(months));
+  const [ahead, setAhead] = useState("3");
+  const showsForecast = ahead !== "0";
+  const { data, isFetching: isForecasting } = useAccountBalanceForecast(
+    Number(ahead),
+    showsForecast,
+  );
+  const forecast = (showsForecast && data) || NO_FORECAST;
   const range = RANGES.find((r) => r.value === months) ?? RANGES[2];
 
   return (
@@ -129,30 +156,70 @@ function ExpandedBody({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Legend series={series} hidden={hidden} onToggle={onToggle} withTotal />
-        <Segmented
-          name="accounts-history-range"
-          legend={t("accountBalance.timeRange")}
-          value={months}
-          onChange={setMonths}
-          options={RANGES.map((r) => ({
-            value: r.value,
-            label: t(r.labelKey),
-            srLabel: t(r.srKey),
-          }))}
-        />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <RangePicker
+            name="accounts-history-range"
+            label={t("accounts.forecast.back")}
+            value={months}
+            onChange={setMonths}
+            ranges={RANGES}
+          />
+          <RangePicker
+            name="accounts-forecast-range"
+            label={t("accounts.forecast.ahead")}
+            value={ahead}
+            onChange={setAhead}
+            ranges={AHEAD}
+          />
+        </div>
       </div>
 
       {/* Dimmed rather than swapped for a skeleton while a new range loads:
           the old lines stay as a reference until the new ones land. */}
-      <div className={cn("transition-opacity", isFetching && "opacity-60")}>
+      <div className={cn("transition-opacity", (isFetching || isForecasting) && "opacity-60")}>
         <div className="hidden sm:block">
-          <Chart series={series} hidden={hidden} height={400} />
+          <Chart series={series} forecast={forecast} hidden={hidden} height={400} />
         </div>
         <div className="sm:hidden">
-          <Chart series={series} hidden={hidden} height={260} />
+          <Chart series={series} forecast={forecast} hidden={hidden} height={260} />
         </div>
       </div>
+      <Outlook series={series} forecast={forecast} hidden={hidden} />
     </>
+  );
+}
+
+function RangePicker({
+  name,
+  label,
+  value,
+  onChange,
+  ranges,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  ranges: typeof RANGES;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex items-center gap-2">
+      <span aria-hidden className="text-xs text-muted-foreground">
+        {label}
+      </span>
+      <Segmented
+        name={name}
+        legend={label}
+        value={value}
+        onChange={onChange}
+        options={ranges.map((r) => ({
+          value: r.value,
+          label: t(r.labelKey),
+          srLabel: t(r.srKey),
+        }))}
+      />
+    </div>
   );
 }
 
@@ -167,12 +234,25 @@ function totalPoints(series: AccountBalanceSeries[], hidden: Set<string>) {
   }));
 }
 
+/** The visible accounts' forecasts added up. Every one covers the same days. */
+function totalForecast(forecast: AccountBalanceForecast[], hidden: Set<string>) {
+  const visible = forecast.filter((f) => !hidden.has(f.id));
+  return (visible[0]?.points ?? []).map((p, i) => ({
+    date: p.date,
+    value: visible.reduce((sum, f) => sum + (f.points[i]?.value ?? 0), 0),
+    // Accounts don't all disappoint at once, so their margins add as squares.
+    margin: Math.round(Math.hypot(...visible.map((f) => f.points[i]?.margin ?? 0))),
+  }));
+}
+
 function Chart({
   series,
+  forecast,
   hidden,
   height,
 }: {
   series: AccountBalanceSeries[];
+  forecast: AccountBalanceForecast[];
   hidden: Set<string>;
   height: number;
 }) {
@@ -180,13 +260,22 @@ function Chart({
   const lines: GraphLine[] = series.flatMap((s, i) =>
     hidden.has(s.id)
       ? []
-      : [{ points: s.points, label: s.name, color: accountLineColor(i) }],
+      : [
+          {
+            points: s.points,
+            // Its first point is today, which the history already ends on.
+            forecast: forecast.find((f) => f.id === s.id)?.points.slice(1),
+            label: s.name,
+            color: accountLineColor(i),
+          },
+        ],
   );
   const anyAccount = lines.length > 0;
   // First line drives the hover readout, so the total goes first when shown.
   if (!hidden.has(TOTAL_ID) && anyAccount) {
     lines.unshift({
       points: totalPoints(series, hidden),
+      forecast: totalForecast(forecast, hidden).slice(1),
       label: t("accounts.history.total"),
       color: TOTAL_COLOR,
       dashed: true,
@@ -196,6 +285,7 @@ function Chart({
     <PotSaldoGraph
       lines={lines}
       showPoints={false}
+      today={forecast[0]?.points[0]?.date}
       height={height}
       ariaLabel={t("accounts.history.chartAria")}
       emptyMessage={
@@ -245,6 +335,112 @@ function ChangeLine({
         </>
       )}
     </p>
+  );
+}
+
+/** What the dotted lines say, per visible account: its lowest day ahead, and
+ *  how much of the fall is an estimate rather than something planned. */
+function Outlook({
+  series,
+  forecast,
+  hidden,
+  className,
+}: {
+  series: AccountBalanceSeries[];
+  forecast: AccountBalanceForecast[];
+  hidden: Set<string>;
+  className?: string;
+}) {
+  const { t, formatCurrency, formatDayMonth, intlLocale } = useI18n();
+  const monthName = (month: string) =>
+    new Intl.DateTimeFormat(intlLocale, { month: "long" }).format(new Date(`${month}-01T00:00:00`));
+  const rows = series.flatMap((s, i) => {
+    const f = hidden.has(s.id) ? undefined : forecast.find((x) => x.id === s.id);
+    return f?.lowest ? [{ ...f, lowest: f.lowest, name: s.name, color: accountLineColor(i) }] : [];
+  });
+  if (rows.length === 0) return null;
+
+  return (
+    <div className={cn("space-y-2 text-xs", className)}>
+      <ul className="space-y-1.5">
+        {rows.map((r) => (
+          <li key={r.id} className="flex items-start justify-between gap-3">
+            <span className="flex min-w-0 items-start gap-1.5">
+              <span
+                aria-hidden
+                className="mt-1 h-2 w-2 shrink-0 rounded-full"
+                style={{ background: r.color }}
+              />
+              <span className="min-w-0">
+                <span className="font-medium">{r.name}</span>
+                <span className="block text-muted-foreground">
+                  {r.weeklySpend === null
+                    ? t("accounts.forecast.noHistory")
+                    : r.weeklySpend < 0.5
+                      ? t("accounts.forecast.noEveryday")
+                      : t("accounts.forecast.everyday", {
+                          amount: formatCurrency(r.weeklySpend, r.currency, 0),
+                        })}
+                  {!r.hasIncoming && (r.weeklySpend ?? 0) >= 0.5 && (
+                    <span className="text-amber-600 dark:text-amber-400">
+                      {" · "}
+                      {t("accounts.forecast.noIncoming")}
+                    </span>
+                  )}
+                </span>
+                {r.notable.length > 0 && (
+                  <span className="block text-muted-foreground">
+                    {[...r.notable]
+                      .sort((a, b) => Math.abs(b.extra) - Math.abs(a.extra))
+                      .slice(0, 3)
+                      .sort((a, b) => a.month.localeCompare(b.month))
+                      .map((n) => {
+                        const values = {
+                          month: monthName(n.month),
+                          amount: formatCurrency(Math.abs(n.extra), r.currency, 0),
+                        };
+                        const text = t(
+                          n.extra > 0 ? "accounts.forecast.dearer" : "accounts.forecast.cheaper",
+                          values,
+                        );
+                        return n.category ? `${text} (${n.category})` : text;
+                      })
+                      .join(" · ")}
+                  </span>
+                )}
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span
+                className={cn(
+                  "font-mono font-medium tabular-nums",
+                  // Below zero is where a credit account normally lives.
+                  r.lowest.value < 0 && r.type !== "credit" && "text-red-500 dark:text-red-400",
+                )}
+              >
+                {formatCurrency(r.lowest.value, r.currency, 0)}
+              </span>
+              {r.lowest.margin > 0 && (
+                <span className="text-muted-foreground">
+                  {" ± "}
+                  {formatCurrency(r.lowest.margin, r.currency, 0)}
+                </span>
+              )}
+              <span className="block text-muted-foreground">
+                {r.lowest.value >= Math.max(0, r.points[0].value)
+                  ? t("accounts.forecast.noDip")
+                  : t("accounts.forecast.lowestOn", { date: formatDayMonth(r.lowest.date) })}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground">
+        {t("accounts.forecast.explain")}
+        {rows.some((r) => r.learnedMonths > 0) &&
+          ` ${t("accounts.forecast.learned", { months: Math.max(...rows.map((r) => r.learnedMonths)) })}`}
+      </p>
+    </div>
   );
 }
 

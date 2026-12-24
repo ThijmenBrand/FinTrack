@@ -156,8 +156,8 @@ export const deleteCredentialHandler: Handler<"bank.delete_credential"> = async 
     }
   }
 
-  // Explicit rather than trusting ON DELETE CASCADE: hosted libsql doesn't
-  // guarantee foreign_keys=ON (see transactions.parentTransactionId). Pending
+  // Explicit rather than trusting ON DELETE CASCADE: we don't
+  // rely on foreign_keys=ON (see transactions.parentTransactionId). Pending
   // entries hang off those links and need the same treatment, or they keep
   // showing for two days under a credential that no longer exists.
   const links = connections.length

@@ -53,7 +53,7 @@ export async function discardLogo(key: string | null): Promise<void> {
 /**
  * Run `remove` — deleting an account or a user, which takes their plans with it
  * by cascade — then drop the logo files of the plans in `scope` that are gone.
- * Checked afterwards rather than assumed: libsql doesn't guarantee
+ * Checked afterwards rather than assumed: we don't rely on
  * `foreign_keys=ON`, so the cascade may not fire, and a plan that survives
  * still needs its file.
  */

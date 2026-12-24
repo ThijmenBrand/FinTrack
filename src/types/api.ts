@@ -1074,3 +1074,24 @@ export interface AuditLogResponse {
   data: AuditLogEntry[];
   pagination: Pagination;
 }
+
+/** Where one cash account is heading (GET /api/accounts/balance-forecast). */
+export interface AccountBalanceForecast {
+  id: string;
+  type: string;
+  currency: string;
+  /** One per day; the first is today's actual balance. `margin` either side of
+   *  `value` held 80% of the time when past months were forecast the same way;
+   *  0 while there is too little history to say. */
+  points: { date: string; value: number; margin: number }[];
+  /** The lowest day ahead, today excluded. */
+  lowest: { date: string; value: number; margin: number } | null;
+  /** Estimated everyday spending per week, positive; null = too little history. */
+  weeklySpend: number | null;
+  /** False when nothing is known to come in, so the line can only fall. */
+  hasIncoming: boolean;
+  /** Whole months the spending was learned from; 0 = too few, a flat estimate. */
+  learnedMonths: number;
+  /** Coming months that usually cost more (or less) than a normal one. */
+  notable: { month: string; extra: number; category: string | null }[];
+}

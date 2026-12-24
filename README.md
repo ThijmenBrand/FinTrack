@@ -5,13 +5,13 @@ auto-categorize them with rules, track budgets, recurring payments, savings
 pots, and see spending insights.
 
 Single-user-oriented but multi-user capable (each user gets their own
-accounts, categories, and data). Built with Next.js and SQLite/Turso — no
+accounts, categories, and data). Built with Next.js and SQLite — no
 external services required to run it locally.
 
 ## Stack
 
 - **Next.js 16** (App Router, React 19) — UI and API routes
-- **Drizzle ORM** on **libSQL/SQLite** — local file DB in dev, [Turso](https://turso.tech) in prod
+- **Drizzle ORM** on **SQLite** — one local file, in dev and in prod (opened with `@libsql/client`)
 - **better-auth** — email/password and passkey login, with optional 2FA
 - **TanStack Query** — client data fetching/caching
 - **Tailwind v4 + Radix UI** — styling and components
@@ -70,8 +70,7 @@ pnpm run db:reset                     # delete the DB, migrate, reseed from scra
 
 It's deterministic — the same flags always produce the same numbers, so
 screenshots and bug reports line up. Re-running **wipes the target user's
-financial data first** so it never stacks up, and it refuses to run when
-`TURSO_DATABASE_URL` is set.
+financial data first** so it never stacks up.
 
 > After `db:reset`, restart `pnpm run dev`. The dev server keeps a handle on the
 > old database file and will keep serving it (logins start failing) until it is.
@@ -89,11 +88,10 @@ empty `.env` still runs.
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_DISPLAY_NAME` | no | Seeded on first `db:migrate` only, and only when the database has no users. Default `admin`/`admin`, signing in as `admin@local.test`. |
 | `SEED_USERNAME` / `SEED_PASSWORD` / `SEED_EMAIL` | no | Defaults for `db:seed`'s target user. Default `demo`/`demo`, signing in as `demo@local.test`. |
 | `RESEND_API_KEY` / `EMAIL_FROM` | prod | Signup verification and password-reset mail. Unset locally → mail contents are logged to the console instead. |
-| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | prod | Leave **unset** for local (uses the SQLite file). Set **both** to use Turso. |
 | `FILE_STORAGE_DIR` | no | Where avatars and receipts are stored on disk. Default `data/files`, next to the database. Files are only ever served through authenticated routes. |
 
-The DB target is chosen at runtime: if `TURSO_DATABASE_URL` is set it uses
-Turso, otherwise the local SQLite file. Same switch drives `drizzle.config.ts`.
+The database is always the SQLite file at `data/finance.db`; there is nothing to
+configure.
 
 ## Common commands
 
@@ -116,7 +114,8 @@ Schema changes are versioned: edit `src/db/schema.ts`, run `pnpm run db:generate
 commit the generated `drizzle/*.sql`, then `pnpm run db:migrate`. There is no
 `db:push` — pushing was dropped because it silently skips data-loss statements.
 
-`scripts/reset-password.ts` resets a user's password if you get locked out.
+`scripts/reset-password.ts` resets a user's password if you get locked out. It
+opens `data/finance.db` directly, so run it where that file lives.
 
 ## Troubleshooting
 
@@ -129,17 +128,23 @@ commit the generated `drizzle/*.sql`, then `pnpm run db:migrate`. There is no
 
 ## Deploying
 
-Designed for **Vercel + Turso**, but any Node host works.
+Production runs in **Coolify** on a VPS, with SQLite on a host volume. Every push
+to `main` deploys: `.github/workflows/deploy.yml` tests, builds a Docker image
+(`next build` standalone), pushes it to `ghcr.io` and calls
+`/usr/local/sbin/fintrack-deploy` on the server over SSH. That script backs up the
+database, has Coolify run the new image, and rolls back if it doesn't get healthy.
 
-1. **Create a Turso database** and grab its URL + auth token
-   (`turso db create`, `turso db show`, `turso db tokens create`).
-2. **Set env vars** on the host: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`,
-   `BETTER_AUTH_SECRET` (a real 32+ char secret), and `BETTER_AUTH_URL`
-   (your production domain).
-3. **Deploy.** `pnpm run build` applies pending migrations to Turso and seeds the
-   admin user automatically, so the DB is ready on first deploy. On Vercel,
-   `BETTER_AUTH_URL` falls back to `VERCEL_PROJECT_PRODUCTION_URL` if unset.
-4. **Log in and change the admin password** immediately.
+- `deploy/docker-compose.coolify.yml` is the Coolify application (app + worker);
+  its header lists the Coolify settings.
+- `deploy/fintrack-deploy.sh` is the server script. It is installed by hand, so
+  **merging a change to it does not update the server**.
+- Keep Coolify's own Auto Deploy off: it deploys without the database backup and
+  before the new image exists.
+- Set `BETTER_AUTH_SECRET` (a real 32+ char secret) and `BETTER_AUTH_URL` (the
+  production domain) in Coolify. The SQLite file lives in
+  `/app/data`; `RUN_MIGRATIONS_ON_START=1` makes `src/instrumentation.ts`
+  apply pending migrations before the first request.
+- After a first install, log in and change the admin password immediately.
 
 Self-signup is off by default (`app_settings.signups_enabled`, toggled from the
 backoffice). Set `RESEND_API_KEY` + `EMAIL_FROM` before enabling it, or
@@ -150,22 +155,13 @@ all routes. The app is meant to be embedded in an iframe on thijmenbrand.nl, so
 there is no `X-Frame-Options` header — `frame-ancestors` in the CSP is the
 allowlist, edit it there to add an embedder.
 
-### Self-hosted (Docker on a VPS)
-
-`.github/workflows/deploy.yml` tests, builds a Docker image (`next build`
-standalone), pushes it to `ghcr.io` and deploys it over SSH on every push to
-`main`. In the container `TURSO_*` stays unset, so the app uses the SQLite file
-in `/app/data` (a host volume), and `RUN_MIGRATIONS_ON_START=1` makes
-`src/instrumentation.ts` apply pending migrations before the first request.
-Server setup lives outside this repo (`setup-deploy.sh`).
-
-Repository settings it needs:
+Repository settings the workflow needs:
 
 | Name | Kind | Value |
 |------|------|-------|
 | `DEPLOY_HOST` | secret | server IP or hostname |
 | `DEPLOY_SSH_KEY` | secret | private key of the restricted `deploy` user |
-| `DEPLOY_KNOWN_HOSTS` | secret | the server's host key line (printed by `setup-deploy.sh`) |
+| `DEPLOY_KNOWN_HOSTS` | secret | the server's host key line (`ssh-keyscan <host>`, checked against the server) |
 | `SENTRY_AUTH_TOKEN` | secret | optional, source-map upload |
 | `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` | variables | optional |
 
@@ -180,9 +176,9 @@ It runs as a **second container from the same image** — the bank-sync worker
 (`node dist/worker.mjs`), the only process that holds the master key which
 encrypts users' private keys. The web app only enqueues jobs in the `jobs`
 table and polls their results; it can't decrypt anything, and refuses to start
-in production if it can see the key. See `deploy/docker-compose.example.yml`
-for the service definition, the Docker secret, and hardening. The VPS deploy
-script must start and roll back `web` and `worker` on the same image digest.
+in production if it can see the key. See `deploy/docker-compose.coolify.yml`
+for the service definition, the key mount, and hardening. The deploy script
+starts and rolls back `app` and `worker` on the same image digest.
 
 - **Setup per user** (Settings → Bank connections): FinTrack generates an RSA
   key and self-signed certificate; the user registers the certificate and the
