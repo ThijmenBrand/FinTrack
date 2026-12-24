@@ -9,11 +9,15 @@ import {
   recurringTransactions,
   budgetSubLines,
 } from "@/db/schema";
-import { eq, desc, asc, and, gte, lte, like, or, sql, inArray, notInArray, isNull, isNotNull, type SQL } from "drizzle-orm";
+import { eq, desc, asc, and, gte, lte, or, sql, inArray, notInArray, isNull, isNotNull, type SQL } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { logDataEvent } from "@/lib/audit";
 import { collectOrphanAttachments } from "@/lib/attachment-store";
-import { parseSearchTerm } from "@/lib/search-query";
+import { parseSearch } from "@/lib/search-query";
+import { searchTransactions, type SearchReading } from "@/lib/transaction-search";
+import { loadSearchDocs } from "@/lib/transaction-search-db";
+import { getUserPreferences } from "@/lib/preferences";
+import { toIsoDate } from "@/lib/utils";
 import { effectiveExpenseAmount } from "@/lib/reimbursement-sql";
 import { requireAccountAccess, visibleTransactions } from "@/lib/account-access";
 import { isFiniteNumber, isIsoDate, sanitizeNote } from "@/lib/validation";
@@ -23,8 +27,6 @@ import { findRecurringForRow } from "@/lib/recurring-match";
 import {
   parentHasChildInCategories,
   parentHasUncategorizedChild,
-  parentHasChildMatchingSearch,
-  childHasParentMatchingSearch,
 } from "@/lib/split-list";
 import {
   childHasParentWithTags,
@@ -87,6 +89,36 @@ export async function GET(request: NextRequest) {
     if (dateFrom) scopeConditions.push(gte(transactions.date, dateFrom));
     if (dateTo) scopeConditions.push(lte(transactions.date, dateTo));
 
+    let searchReading: SearchReading | null = null;
+    let searchIds: string[] | null = null;
+    if (search?.trim()) {
+      // "Last week" is the searcher's, not the server's: around midnight the
+      // two can be on different days.
+      const today = searchParams.get("today");
+      const { financialMonthStartDay } = await getUserPreferences(userId);
+      const parsed = parseSearch(search, {
+        today: isIsoDate(today) ? today : toIsoDate(new Date()),
+        startDay: financialMonthStartDay,
+      });
+      const result = searchTransactions(parsed, await loadSearchDocs(userId));
+      searchReading = result.reading;
+      searchIds = result.ids;
+      // A typed period scopes like the period filter does, so a pot's net
+      // covers that period and not the pot's whole life.
+      if (parsed.ranges.length) {
+        scopeConditions.push(
+          or(
+            ...parsed.ranges.map((r) =>
+              and(
+                r.from ? gte(transactions.date, r.from) : undefined,
+                r.to ? lte(transactions.date, r.to) : undefined,
+              ),
+            ),
+          )!,
+        );
+      }
+    }
+
     // Build conditions — always filter by userId
     const conditions = [...scopeConditions];
     if (reimbursesExpenseId) {
@@ -102,34 +134,11 @@ export async function GET(request: NextRequest) {
       }
       conditions.push(inArray(transactions.type, types as TxType[]));
     }
-    if (search) {
-      const parsed = parseSearchTerm(search);
-      const matches = [];
-      if (parsed.text) {
-        const searchPattern = `%${parsed.text}%`;
-        matches.push(
-          like(transactions.description, searchPattern),
-          like(transactions.name, searchPattern)
-        );
-      }
-      if (parsed.amount) {
-        matches.push(
-          sql`ABS(${transactions.amount}) BETWEEN ${parsed.amount.min} AND ${parsed.amount.max}`
-        );
-      }
-      if (parsed.date) {
-        matches.push(like(transactions.date, `${parsed.date}%`));
-      }
-      // Split families: the parent has no useful text/amount/date of its own
-      // once split, so surface it when a hidden child matches (list side);
-      // and a child must count in totals when its PARENT matches (e.g. an
-      // amount search hitting the parent's total) even if its own slice
-      // doesn't — otherwise a family the list just surfaced totals to €0.
-      const childMatch = parentHasChildMatchingSearch(parsed);
-      if (childMatch) matches.push(childMatch);
-      const parentMatch = childHasParentMatchingSearch(parsed);
-      if (parentMatch) matches.push(parentMatch);
-      if (matches.length) conditions.push(or(...matches)!);
+    if (searchIds) {
+      // One JSON parameter: a list this long would run out of bound variables.
+      conditions.push(
+        sql`${transactions.id} IN (SELECT value FROM json_each(${JSON.stringify(searchIds)}))`,
+      );
     }
     if (uncategorized === "true") {
       // A split parent has no category of its own (cleared on split), so its
@@ -576,6 +585,8 @@ export async function GET(request: NextRequest) {
         totalPages: Math.ceil(total / limit),
       },
       distinctTypes: distinctTypes.map((r) => r.type),
+      // How the free text was understood, for the line under the search box.
+      search: searchReading,
       // Per-pot figures for the filtered range, so the pot row can show what
       // the pot did *in this period* instead of its lifetime net.
       potTotals: potNetRows.map((r) => ({

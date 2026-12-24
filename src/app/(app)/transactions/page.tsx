@@ -61,6 +61,7 @@ import {
   type ContextMenuState,
 } from "./_components/transaction-context-menu";
 import { PendingTransactions } from "./_components/pending-transactions";
+import { SearchReadingLine } from "./_components/search-reading";
 import { TransactionTotals } from "./_components/transaction-totals";
 import { TransactionBulkBar } from "./_components/transaction-bulk-bar";
 import { TransactionsTable } from "./_components/transactions-table";
@@ -795,6 +796,7 @@ function TransactionsPage() {
           onRetry={() => refetchTransactions()}
           fetching={fetching}
           search={search}
+          searchReading={txData?.search}
           onSearchChange={handleSimpleSearch}
           period={periodFilter}
           onPeriodChange={(value) => {
@@ -958,12 +960,15 @@ function TransactionsPage() {
         tags={visibleTags}
         pots={pots}
         distinctTypes={distinctTypes}
+        financialMonthStartDay={preferences?.financialMonthStartDay ?? 1}
         onApply={applyFilter}
         onRemove={removeFilter}
         onApplyExclude={applyExclude}
         onRemoveExclude={removeExclude}
         onClearAll={clearAllFilters}
       />
+
+      {search && <SearchReadingLine reading={txData?.search} />}
 
       {/* Active filter summary with date range */}
       {(periodFilter !== "all" || dateFromOverride || dateToOverride) && (

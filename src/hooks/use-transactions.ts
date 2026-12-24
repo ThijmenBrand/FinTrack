@@ -8,6 +8,8 @@ import {
 import { apiFetch } from "@/lib/api";
 import { announceLearnedRule } from "@/lib/learned-rule-notice";
 import { cachedCategory } from "@/hooks/use-budgets";
+import type { SearchReading } from "@/lib/transaction-search";
+import { toIsoDate } from "@/lib/utils";
 import type {
   Transaction,
   Pagination,
@@ -39,6 +41,8 @@ interface TransactionsResponse {
   data: Transaction[];
   pagination: Pagination;
   distinctTypes?: string[];
+  /** How the free-text search was understood; null without one. */
+  search?: SearchReading | null;
   potTotals?: PotRangeTotal[];
   totals?: { income: number; expense: number; transfers: number; reimbursements: number; net: number };
 }
@@ -49,7 +53,11 @@ export function useTransactions(filters: TransactionFilters) {
   if (filters.limit) params.set("limit", String(filters.limit));
   if (filters.sortBy) params.set("sortBy", filters.sortBy);
   if (filters.sortOrder) params.set("sortOrder", filters.sortOrder);
-  if (filters.search) params.set("search", filters.search);
+  if (filters.search) {
+    params.set("search", filters.search);
+    // "Yesterday" is counted from here, not from the server's clock.
+    params.set("today", toIsoDate(new Date()));
+  }
   if (filters.accountId) params.set("accountId", filters.accountId);
   if (filters.groupId) params.set("groupId", filters.groupId);
   filters.categoryIds?.forEach((id) => params.append("categoryId", id));
