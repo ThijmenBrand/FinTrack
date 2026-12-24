@@ -8,7 +8,7 @@ import type { Transaction } from "@/types/api";
  * A split parent never carries a pot of its own — the pot endpoint refuses a
  * wrapper, and the parts are what a pot counts. But once all of them are in
  * one pot the whole transaction is, and the row has to read like any other
- * row in a pot: struck through, muted, badged. This is what tells it so.
+ * row in a pot: its pot is named under it. This is what tells it so.
  *
  * Always read from `tx.splits` whole — a list narrowed by a category filter
  * would call a half-potted split "in a pot" as soon as the parts outside the

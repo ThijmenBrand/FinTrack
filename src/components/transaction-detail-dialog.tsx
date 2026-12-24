@@ -24,7 +24,8 @@ import {
   Clock,
   Hash,
   ArrowLeftRight,
-  Receipt,
+  HandCoins,
+  Unlink,
   Package,
   Repeat,
   Split,
@@ -36,33 +37,30 @@ import { CategorizePopover, rowPot } from "@/components/categorize-popover";
 import { RecurringLinkPopover } from "@/components/recurring-link-popover";
 import { SplitSection } from "@/components/split-transaction-editor/split-section";
 import { SplitBadge } from "@/components/split-badge";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/api";
 import { useCategories } from "@/hooks/use-categories";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useSubCategories } from "@/hooks/use-budgets";
-import { useUndoTransfer, type UndoneCounterpart } from "@/hooks/use-transactions";
+import {
+  linkedExpensesQuery,
+  useDeleteReimbursement,
+  useRepayments,
+  useUndoTransfer,
+  type UndoneCounterpart,
+} from "@/hooks/use-transactions";
 import { usePots, useAddToPot, useIsPotChanging, useRemoveFromPot } from "@/hooks/use-pots";
 import { PotPicker } from "@/components/pot-picker";
 import { NotesEditor } from "@/components/notes-editor";
 import { TagPicker } from "@/components/tag-picker";
 import { TransactionAttachments } from "@/components/attachment-strip";
 
-import type { Transaction, ReimbursementDetail } from "@/types/api";
+import type { Transaction } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
 import { displayPot } from "@/lib/split-pot";
 import { UserAvatar } from "@/components/user-avatar";
-import type { MessageKey } from "@/lib/i18n/translate";
-
-const TYPE_BADGES: Record<
-  string,
-  { labelKey: MessageKey; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  income: { labelKey: "tx.type.income", variant: "default" },
-  expense: { labelKey: "tx.type.expense", variant: "destructive" },
-  internal_transfer: { labelKey: "tx.type.internalTransfer", variant: "secondary" },
-  reimbursement: { labelKey: "tx.type.reimbursement", variant: "outline" },
-};
+import { RepaymentPicker } from "@/components/repayment-picker";
+import { cn } from "@/lib/utils";
 
 interface TransactionDetailDialogProps {
   transaction: Transaction | null;
@@ -115,17 +113,14 @@ export function TransactionDetailDialog({
   // A viewer reads a shared account and writes nothing to it.
   const readOnly = account?.role === "viewer";
 
-  const { data: reimbursements = [] } = useQuery({
-    queryKey: ["transaction-reimbursements", transaction?.id],
-    queryFn: () => apiFetch<{ data: ReimbursementDetail[] }>(`/api/transactions?reimbursesExpenseId=${transaction!.id}&limit=50`).then(r => r.data),
-    enabled: !!transaction && transaction.reimbursementCount > 0,
-  });
-
+  const { data: repayments = [] } = useRepayments(transaction);
   const { data: linkedExpenses = [] } = useQuery({
-    queryKey: ["transaction-linked-expenses", transaction?.id],
-    queryFn: () => apiFetch<{ expenses: ReimbursementDetail[] }>(`/api/transactions/reimburse/expenses?reimbursementId=${transaction!.id}`).then(r => r.expenses),
+    ...linkedExpensesQuery(transaction?.id),
     enabled: !!transaction && transaction.type === "reimbursement",
   });
+  const unlinkRepayment = useDeleteReimbursement();
+  // Keyed by row for the same reason as `undoResult` above.
+  const [linkingFor, setLinkingFor] = useState<string | null>(null);
 
   const handleCategorized = () => {
     onCategorized?.();
@@ -162,14 +157,29 @@ export function TransactionDetailDialog({
   // its parts are, and then it has to say so here like any other row.
   const shownPot = displayPot(tx);
   const hasReimbursements = tx.reimbursementCount > 0;
-  const typeInfo = isTransfer
-    ? TYPE_BADGES.internal_transfer
-    : (TYPE_BADGES[tx.type] || TYPE_BADGES.expense);
+  // Linking is the owner's to do, on a row that carries its own amount.
+  const canLinkRepayment = tx.type === "expense" && canCreateRule && !tx.isSplitParent;
+  const shown = hasReimbursements ? tx.effectiveAmount : tx.amount;
+  const neutral = isTransfer || isReimbursement;
+  const transferLabel = t(tx.amount < 0 ? "tx.rel.transferTo" : "tx.rel.transferFrom", {
+    account: tx.linkedAccountName || t("tx.row.anotherAccount"),
+  });
+  const amountNote = hasReimbursements
+    ? t("txDetail.costAfter", { amount: formatCurrency(tx.reimbursedTotal) })
+    : isReimbursement
+      ? t("txDetail.countsAsRepayment")
+      : isTransfer
+        ? tx.linkedTransactionId
+          ? transferLabel
+          : t("tx.type.internalTransfer")
+        : tx.parentTransactionId && tx.parentAmount != null
+          ? t("tx.rel.partOf", { amount: formatCurrency(Math.abs(tx.parentAmount)) })
+          : null;
 
   return (
     <Dialog open={true} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader className="min-w-0">
+        <DialogHeader className="min-w-0 text-left">
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -188,45 +198,88 @@ export function TransactionDetailDialog({
             </p>
           )}
           <DialogDescription asChild>
-            <div className="flex items-center gap-2 pt-1">
-              <Badge variant={typeInfo.variant} className="text-xs">
-                {isTransfer && tx.linkedTransactionId
-                  ? t("tx.row.transferTo", {
-                      account: tx.linkedAccountName || t("tx.row.anotherAccount"),
-                    })
-                  : t(typeInfo.labelKey)}
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                {formatDate(tx.date)}
-              </span>
-            </div>
+            <p className="text-[13px] text-muted-foreground">
+              {formatDate(tx.date)}
+              {tx.accountName && <span className="before:content-['_·_']">{tx.accountName}</span>}
+            </p>
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col items-center justify-center py-4 gap-1">
-          {(() => {
-            const shown = hasReimbursements ? tx.effectiveAmount : tx.amount;
-            const neutral = isTransfer || isReimbursement || shown === 0;
-            const amountColor = neutral
-              ? "text-muted-foreground"
-              : shown > 0
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-red-600 dark:text-red-400";
-            return (
-              <>
-                <span className={`text-3xl font-bold font-mono tracking-tight ${amountColor}`}>
-                  {!neutral && shown > 0 ? "+" : ""}
-                  {formatCurrency(shown)}
-                </span>
-                {hasReimbursements && (
-                  <span className="text-sm text-muted-foreground line-through">
-                    {formatCurrency(tx.amount)}
-                  </span>
-                )}
-              </>
-            );
-          })()}
+        <div className="py-2">
+          <p
+            className={cn(
+              "font-mono text-3xl font-semibold tracking-tight tabular-nums",
+              neutral
+                ? "text-muted-foreground"
+                : shown > 0 && "text-emerald-600 dark:text-emerald-400",
+            )}
+          >
+            {shown > 0 ? "+" : ""}
+            {formatCurrency(shown)}
+          </p>
+          {amountNote && <p className="mt-1 text-sm text-muted-foreground">{amountNote}</p>}
         </div>
+
+        {/* The sum behind the big figure: what was paid, who paid it back, and
+            what is left. On a repayment, the expenses it went towards. */}
+        {hasReimbursements && (
+          <div className="rounded-lg bg-muted/60 px-3 py-1.5 text-sm">
+            <LedgerLine name={t("tx.ledger.youPaid")} amount={formatCurrency(tx.amount)} />
+            {repayments.map((r) => (
+              <LedgerLine
+                key={r.id}
+                name={r.name || r.description}
+                detail={t("tx.ledger.paidBackOn", { date: formatDate(r.date) })}
+                amount={`+${formatCurrency(r.share)}`}
+                amountNote={
+                  r.share !== r.amount
+                    ? t("tx.amount.of", { amount: formatCurrency(r.amount) })
+                    : undefined
+                }
+                action={
+                  canCreateRule && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                      disabled={unlinkRepayment.isPending}
+                      title={t("tx.row.unlinkReimbursement")}
+                      aria-label={t("txDetail.unlinkRepayment", { name: r.name || r.description })}
+                      onClick={() => unlinkRepayment.mutate({ id: r.id, expenseId: tx.id })}
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                    </Button>
+                  )
+                }
+              />
+            ))}
+            <LedgerLine total name={t("tx.ledger.yourCost")} amount={formatCurrency(shown)} />
+          </div>
+        )}
+        {isReimbursement && linkedExpenses.length > 0 && (
+          <div className="rounded-lg bg-muted/60 px-3 py-1.5 text-sm">
+            <p className="py-1.5 text-[13px] text-muted-foreground">{t("txDetail.paysBack")}</p>
+            {linkedExpenses.map((e) => (
+              <LedgerLine
+                key={e.id}
+                name={e.description}
+                detail={formatDate(e.date)}
+                amount={formatCurrency(e.amount)}
+              />
+            ))}
+          </div>
+        )}
+        {hasReimbursements && canLinkRepayment && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            onClick={() => setLinkingFor(tx.id)}
+          >
+            <HandCoins className="h-3.5 w-3.5" />
+            {t("txDetail.linkAnotherRepayment")}
+          </Button>
+        )}
 
         <Separator />
 
@@ -420,6 +473,21 @@ export function TransactionDetailDialog({
             </div>
           )}
 
+          {!hasReimbursements && canLinkRepayment && (
+            <div className="flex items-center gap-3">
+              <HandCoins className="h-4 w-4 text-muted-foreground shrink-0" />
+              <span className="text-muted-foreground w-20 shrink-0">{t("txDetail.paidBack")}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs font-normal"
+                onClick={() => setLinkingFor(tx.id)}
+              >
+                {t("txDetail.linkRepayment")}
+              </Button>
+            </div>
+          )}
+
           {(tx.type === "expense" || tx.type === "income") && (
             <div className="flex items-center gap-3">
               <Repeat className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -432,63 +500,6 @@ export function TransactionDetailDialog({
                 currentRecurringDescription={tx.recurringDescription}
               />
             </div>
-          )}
-
-          {isReimbursement && linkedExpenses.length > 0 && (
-            <>
-              <Separator />
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Receipt className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <span className="font-medium">{t("txDetail.reimburses")}</span>
-                </div>
-                <div className="space-y-1.5 pl-6">
-                  {linkedExpenses.map((e) => (
-                    <div key={e.id} className="flex items-center rounded-md border px-3 py-2">
-                      <div className="flex-1 w-0">
-                        <p className="text-sm font-medium truncate">{e.description}</p>
-                        <p className="text-xs text-muted-foreground">{formatDate(e.date)}</p>
-                      </div>
-                      <span className="text-sm font-mono font-medium text-red-600 dark:text-red-400 shrink-0 ml-3">
-                        {formatCurrency(e.amount)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Reimbursements section for expenses */}
-          {hasReimbursements && (
-            <>
-              <Separator />
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Receipt className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <span className="font-medium">{t("txDetail.reimbursements")}</span>
-                </div>
-                <div className="space-y-1.5 pl-6">
-                  {reimbursements.map((r) => (
-                    <div key={r.id} className="flex items-center rounded-md border px-3 py-2">
-                      <div className="flex-1 w-0">
-                        <p className="text-sm font-medium truncate">{r.description}</p>
-                        <p className="text-xs text-muted-foreground">{formatDate(r.date)}</p>
-                      </div>
-                      <span className="text-sm font-mono font-medium text-emerald-600 dark:text-emerald-400 shrink-0 ml-3">
-                        +{formatCurrency(r.amount)}
-                      </span>
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 px-1">
-                    <span>{t("txDetail.actualCost")}</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      {formatCurrency(tx.effectiveAmount)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </>
           )}
 
           <Separator />
@@ -523,8 +534,47 @@ export function TransactionDetailDialog({
             )}
           </div>
         </div>
+
+        {linkingFor === tx.id && (
+          <RepaymentPicker
+            expense={tx}
+            linkedIds={repayments.map((r) => r.id)}
+            onClose={() => setLinkingFor(null)}
+          />
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** One line of the sum under the amount. */
+function LedgerLine({
+  name,
+  detail,
+  amount,
+  amountNote,
+  action,
+  total = false,
+}: {
+  name: string;
+  detail?: string;
+  amount: string;
+  amountNote?: string;
+  action?: ReactNode;
+  total?: boolean;
+}) {
+  return (
+    <div className={cn("flex items-center gap-3 py-1.5", total && "border-t font-semibold")}>
+      <div className="min-w-0 flex-1">
+        <p className="truncate">{name}</p>
+        {detail && <p className="truncate text-xs text-muted-foreground">{detail}</p>}
+      </div>
+      {action}
+      <div className="shrink-0 text-right">
+        <p className="font-mono tabular-nums">{amount}</p>
+        {amountNote && <p className="text-xs text-muted-foreground">{amountNote}</p>}
+      </div>
+    </div>
   );
 }
 

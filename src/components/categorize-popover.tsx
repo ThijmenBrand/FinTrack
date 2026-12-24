@@ -30,6 +30,7 @@ import { Tag, Check, Zap, SlidersHorizontal, ArrowUpRight, Loader2, Package } fr
 import { extractPattern, findMatchingRule } from "@/lib/csv-utils";
 import { MATCH_TYPES, MATCH_FIELDS } from "@/lib/match-types";
 import { CategoryIcon } from "@/components/category-icon";
+import { CategoryPath } from "@/components/category-path";
 import { CategoryPicker, selectedSubCategory } from "@/components/category-picker";
 import { useCategorizeTransaction, useIsCategorizing } from "@/hooks/use-transactions";
 import { useCategoryRules } from "@/hooks/use-categories";
@@ -76,6 +77,11 @@ interface CategorizePopoverProps {
    *  server drops rule creation from anyone else (see the categorize route). */
   canCreateRule?: boolean;
   onCategorized?: (categoryId?: string | null) => void;
+  /** In a list row, which shows the category's icon itself: leaves it out here. */
+  hideIcon?: boolean;
+  /** What an empty category reads as; amber when `needsCategory`. */
+  emptyLabel?: string;
+  needsCategory?: boolean;
   /** Replaces the default category-name button, e.g. the phone row's icon. */
   trigger?: ReactElement;
 }
@@ -110,6 +116,9 @@ export function CategorizePopover({
   accountId,
   canCreateRule = true,
   onCategorized,
+  hideIcon,
+  emptyLabel,
+  needsCategory,
   trigger,
 }: CategorizePopoverProps) {
   const { t } = useI18n();
@@ -300,38 +309,32 @@ export function CategorizePopover({
     <button
       data-tour="tx-category"
       aria-busy={saving}
-      className="flex min-w-0 items-center gap-1.5 text-sm rounded-md px-2 py-1 hover:bg-accent transition-colors text-left"
+      className="flex min-w-0 max-w-full items-center gap-1.5 text-sm rounded-md px-2 py-1 hover:bg-accent transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {currentCategoryName ? (
-        // The sub-line hangs under its category the way a split part hangs
-        // under its row — same rule, same look.
-        <span className="flex min-w-0 flex-col items-start gap-0.5">
-          <span className="flex min-w-0 items-center gap-1.5">
+        <>
+          {!hideIcon && (
             <CategoryIcon icon={currentCategoryIcon ?? null} color={currentCategoryColor} size="sm" />
-            <span className="truncate">{currentCategoryName}</span>
-          </span>
-          {currentPotCategoryName ? (
-            // The pot's own category, marked with the pot's icon so it reads
-            // as belonging to the pot rather than to the budget.
-            <span
-              className="ml-4 flex min-w-0 items-center gap-1 border-l-2 border-muted-foreground/20 pl-3 text-xs text-muted-foreground"
-              title={pot ? t("categorize.potCategoryHint", { pot: pot.name }) : undefined}
-            >
-              <Package className="h-3 w-3 shrink-0" aria-hidden />
-              <span className="truncate">{currentPotCategoryName}</span>
-            </span>
-          ) : currentSubLineName && (
-            // ml-4 + the rule + pl-3 lands the name exactly under the
-            // category's own text, past its icon.
-            <span className="ml-4 truncate border-l-2 border-muted-foreground/20 pl-3 text-xs text-muted-foreground">
-              {currentSubLineName}
-            </span>
           )}
-        </span>
+          <CategoryPath
+            name={currentCategoryName}
+            sub={currentPotCategoryName ?? currentSubLineName}
+            potHint={
+              currentPotCategoryName && pot
+                ? t("categorize.potCategoryHint", { pot: pot.name })
+                : undefined
+            }
+          />
+        </>
       ) : (
-        <span className="text-muted-foreground flex items-center gap-1">
-          <Tag className="h-3 w-3" />
-          {t("categorize.trigger")}
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-1",
+            needsCategory ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+          )}
+        >
+          {!hideIcon && <Tag className="h-3 w-3 shrink-0" />}
+          <span className="truncate">{emptyLabel ?? t("categorize.trigger")}</span>
         </span>
       )}
       {/* The new category is already shown; this says the server hasn't

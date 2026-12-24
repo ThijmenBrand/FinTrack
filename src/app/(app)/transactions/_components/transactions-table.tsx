@@ -31,6 +31,7 @@ import {
   TransactionRowsSkeleton,
 } from "./transactions-skeleton";
 import type { Pagination } from "@/types/api";
+import { COL, LIST_TABLE } from "./columns";
 import { useI18n } from "@/lib/i18n/client";
 import { QueryError } from "@/components/query-error";
 import { useMediaQuery } from "@/hooks/use-browser";
@@ -86,6 +87,10 @@ export function PaginationBar({
 }
 
 interface TransactionsTableProps {
+  /** Names the list when it is one part of the page, e.g. "Not in a pot". */
+  title?: string;
+  /** Beside the title, such as what those rows add up to. */
+  titleAside?: ReactNode;
   pagination: Pagination;
   setPagination: Dispatch<SetStateAction<Pagination>>;
   loading: boolean;
@@ -120,6 +125,8 @@ interface TransactionsTableProps {
 }
 
 export function TransactionsTable({
+  title,
+  titleAside,
   pagination,
   setPagination,
   loading,
@@ -164,10 +171,24 @@ export function TransactionsTable({
           <Skeleton className="h-4 w-28" />
         ) : (
           <h2 className="text-sm font-medium">
-            {plural(pagination.total, "common.transactions.one", "common.transactions.other")}
+            {title}
+            <span className={title ? "ml-2 font-normal text-muted-foreground" : undefined}>
+              {plural(pagination.total, "common.transactions.one", "common.transactions.other")}
+            </span>
           </h2>
         )}
         <div className="flex items-center gap-3">
+          {titleAside}
+          {/* No column of its own: the rows say what they are in words. */}
+          <div className="hidden text-sm text-muted-foreground md:block">
+            <HeaderFilterDropdown
+              label={t("common.type")}
+              allLabel={t("tx.table.allTypes")}
+              options={typeOptions}
+              value={typeFilter}
+              onChange={onTypeChange}
+            />
+          </div>
           {/* Phones have no checkbox column; this (or holding a row) opens one. */}
           {!loading && rowCount > 0 && (
             <Button
@@ -234,10 +255,10 @@ export function TransactionsTable({
         >
           {/* Desktop Table View */}
           <div className="hidden md:block">
-            <Table>
+            <Table className={LIST_TABLE}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[36px]">
+                    <TableHead className={COL.check}>
                       <Checkbox
                         checked={allSelected}
                         onCheckedChange={onToggleSelectAll}
@@ -245,12 +266,12 @@ export function TransactionsTable({
                       />
                     </TableHead>
                     {showCreator && (
-                      <TableHead className="w-[44px]">
+                      <TableHead className={COL.creator}>
                         <span className="sr-only">{t("tx.table.addedBy")}</span>
                       </TableHead>
                     )}
                     <TableHead
-                      className="cursor-pointer select-none whitespace-nowrap"
+                      className={`${COL.date} cursor-pointer select-none whitespace-nowrap`}
                       onClick={() => onSort("date")}
                     >
                       <span className="flex items-center">
@@ -259,7 +280,7 @@ export function TransactionsTable({
                       </span>
                     </TableHead>
                     <TableHead
-                      className="cursor-pointer select-none"
+                      className={`${COL.name} cursor-pointer select-none`}
                       onClick={() => onSort("description")}
                     >
                       <span className="flex items-center">
@@ -267,7 +288,7 @@ export function TransactionsTable({
                         <SortArrow active={sortBy === "description"} order={sortOrder} />
                       </span>
                     </TableHead>
-                    <TableHead className="select-none hidden 2xl:table-cell">
+                    <TableHead className={`${COL.account} select-none`}>
                       <HeaderFilterDropdown
                         label={t("common.account")}
                         allLabel={t("tx.table.allAccounts")}
@@ -276,7 +297,7 @@ export function TransactionsTable({
                         onChange={onAccountChange}
                       />
                     </TableHead>
-                    <TableHead className="select-none">
+                    <TableHead className={`${COL.category} select-none`}>
                       <HeaderFilterDropdown
                         label={t("common.category")}
                         allLabel={t("tx.table.allCategories")}
@@ -285,17 +306,8 @@ export function TransactionsTable({
                         onChange={onCategoryChange}
                       />
                     </TableHead>
-                    <TableHead className="select-none hidden 2xl:table-cell">
-                      <HeaderFilterDropdown
-                        label={t("common.type")}
-                        allLabel={t("tx.table.allTypes")}
-                        options={typeOptions}
-                        value={typeFilter}
-                        onChange={onTypeChange}
-                      />
-                    </TableHead>
                     <TableHead
-                      className="cursor-pointer select-none text-right whitespace-nowrap"
+                      className={`${COL.amount} cursor-pointer select-none whitespace-nowrap`}
                       onClick={() => onSort("amount")}
                     >
                       <span className="flex items-center justify-end">
@@ -303,7 +315,7 @@ export function TransactionsTable({
                         <SortArrow active={sortBy === "amount"} order={sortOrder} />
                       </span>
                     </TableHead>
-                    <TableHead className="w-[50px]" />
+                    <TableHead className={COL.menu} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -322,7 +334,7 @@ export function TransactionsTable({
                 <TransactionCardsSkeleton />
               </div>
             ) : (
-              <div className="md:hidden divide-y">
+              <div className="md:hidden">
                 {!isDesktop && renderRows("card")}
               </div>
             )}

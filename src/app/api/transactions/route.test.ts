@@ -299,6 +299,96 @@ describe("GET /api/transactions — split parents", () => {
   });
 });
 
+describe("GET /api/transactions — the by-pot view", () => {
+  const now = new Date().toISOString();
+  const row = (id: string, amount: number, extra: Record<string, string | number> = {}) => {
+    const cols: Record<string, string | number> = {
+      id,
+      user_id: OWNER,
+      account_id: "acc-private",
+      date: "2026-08-12",
+      description: id,
+      amount,
+      type: amount < 0 ? "expense" : "income",
+      created_at: now,
+      ...extra,
+    };
+    const names = Object.keys(cols);
+    return testDb.client.execute({
+      sql: `INSERT INTO transactions (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+      args: Object.values(cols),
+    });
+  };
+  const ids = (body: { data: { id: string }[] }) => body.data.map((r) => r.id).sort();
+
+  beforeEach(async () => {
+    await testDb.client.execute({
+      sql: `INSERT INTO transaction_groups (id, user_id, name, created_at) VALUES ('pot', ?, 'Trip', ?)`,
+      args: [OWNER, now],
+    });
+    await row("loose", -10);
+    await row("potted", -25, { group_id: "pot" });
+    await row("whole", -30, { is_split_parent: 1 });
+    await row("whole-a", -10, { parent_transaction_id: "whole" });
+    await row("whole-b", -20, { parent_transaction_id: "whole" });
+    await row("mixed", -100, { is_split_parent: 1 });
+    await row("mixed-in", -40, { parent_transaction_id: "mixed", group_id: "pot" });
+    await row("mixed-out", -60, { parent_transaction_id: "mixed" });
+  });
+
+  it("noPot lists what no pot holds: whole splits as one row, a half-potted one by its loose part", async () => {
+    const body = await (await get("noPot=true")).json();
+    expect(ids(body)).toEqual(["loose", "mixed-out", "whole"]);
+    expect(body.pagination.total).toBe(3);
+  });
+
+  it("the pots' nets and the rest add up to the total, which noPot leaves alone", async () => {
+    const all = await (await get("")).json();
+    const rest = await (await get("noPot=true")).json();
+    expect(rest.totals).toEqual(all.totals);
+    expect(rest.potTotals).toEqual(all.potTotals);
+    expect(rest.potTotals[0].net).toBe(-65);
+    expect(rest.noPotNet).toBe(-100);
+    expect(rest.noPotNet + rest.potTotals[0].net).toBe(all.totals.net);
+    const listed = rest.data.reduce((sum: number, r: { amount: number }) => sum + r.amount, 0);
+    expect(listed).toBe(rest.noPotNet);
+  });
+
+  it("counts each pot's own members, so a pot fully in view is not partial", async () => {
+    await testDb.client.execute({
+      sql: `INSERT INTO transaction_groups (id, user_id, name, created_at) VALUES ('pot-2', ?, 'Kitchen', ?)`,
+      args: [OWNER, now],
+    });
+    await row("paint", -15, { group_id: "pot-2" });
+    const { potTotals } = await (await get("")).json();
+    const kitchen = potTotals.find((p: { groupId: string }) => p.groupId === "pot-2");
+    expect(kitchen).toMatchObject({ memberCount: 1, totalMemberCount: 1, isPartial: false });
+  });
+
+  it("tells a part listed on its own what the whole payment was", async () => {
+    const body = await (await get("groupId=pot")).json();
+    const part = body.data.find((r: { id: string }) => r.id === "mixed-in");
+    expect(part.parentAmount).toBe(-100);
+  });
+
+  it("says over how many expenses a repayment is shared, so its shares add up to what was paid back", async () => {
+    await row("friend", 30, { type: "reimbursement" });
+    for (const expense of ["loose", "potted"]) {
+      await testDb.client.execute({
+        sql: `INSERT INTO reimbursement_links (id, reimbursement_id, expense_id, created_at) VALUES (?, 'friend', ?, ?)`,
+        args: [`link-${expense}`, expense, now],
+      });
+    }
+    const [repayment] = (await (await get("reimbursesExpenseId=potted")).json()).data;
+    expect(repayment.repaidExpenseCount).toBe(2);
+    const expense = (await (await get("groupId=pot")).json()).data.find(
+      (r: { id: string }) => r.id === "potted",
+    );
+    expect(repayment.amount / repayment.repaidExpenseCount).toBe(expense.reimbursedTotal);
+    expect(expense.amount + expense.reimbursedTotal).toBe(expense.effectiveAmount);
+  });
+});
+
 describe("GET /api/transactions — createdBySelf", () => {
   // The list hides the "added by" byline on your own rows; NULL created_by
   // means the account owner, so the owner must see their own rows as self.

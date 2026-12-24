@@ -8,6 +8,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { CategoryPath } from "@/components/category-path";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Split, Pencil } from "lucide-react";
 import { useUnsplitTransaction } from "@/hooks/use-transactions";
@@ -144,7 +145,17 @@ export function SplitSection({
               className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
             >
               <div className="min-w-0">
-                <p className="truncate font-medium">{s.categoryName ?? t("tx.bulk.noCategory")}</p>
+                {s.categoryName ? (
+                  <CategoryPath
+                    name={s.categoryName}
+                    sub={s.potCategoryName ?? s.subLineName}
+                    className="font-medium"
+                  />
+                ) : (
+                  <p className="truncate font-medium text-amber-600 dark:text-amber-400">
+                    {t("tx.bulk.noCategory")}
+                  </p>
+                )}
                 {s.description && s.description !== transaction.description && (
                   <p className="truncate text-xs text-muted-foreground">{s.description}</p>
                 )}
@@ -181,14 +192,11 @@ export function SplitSection({
 
   if (!blockedLabel) return <div>{trigger}</div>;
 
+  // Said outright: a tooltip on a disabled button is out of a thumb's reach.
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-block">{trigger}</span>
-        </TooltipTrigger>
-        <TooltipContent side="top">{blockedLabel}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {trigger}
+      <p className="text-xs text-muted-foreground">{blockedLabel}</p>
+    </div>
   );
 }
