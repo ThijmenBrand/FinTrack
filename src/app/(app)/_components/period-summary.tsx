@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getBudgetOverview, getMonthSummary } from "../_lib/dashboard-queries";
-import { getFinancialMonthRange } from "@/lib/financial-month";
+import { getFinancialMonthRange, getPeriodProgress } from "@/lib/financial-month";
 import { getI18n } from "@/lib/i18n/server";
 import type { I18n } from "@/lib/i18n/translate";
 
@@ -14,7 +14,7 @@ const PANEL = "dark night rounded-2xl border";
 const HEADLINE = "text-[2.5rem] font-bold leading-tight tracking-tight tabular-nums lg:text-5xl";
 /** Each figure is its own pane set into the panel. */
 const STAT_TILE =
-  "rounded-lg border border-white/10 bg-white/10 px-2 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] sm:px-4 sm:py-3 lg:min-w-32";
+  "rounded-lg border border-white/10 bg-white/10 px-3 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] sm:px-4 sm:py-3 lg:min-w-36";
 
 /**
  * Spent-against-budget on a single linear scale. When you overspend the bar
@@ -116,7 +116,7 @@ export async function PeriodSummary({
   /** The page's ?budget= pin; without it the headline follows the main plan. */
   planId?: string;
 }) {
-  const [budget, summary, { t, formatCurrency }] = await Promise.all([
+  const [budget, summary, { t, plural, formatCurrency }] = await Promise.all([
     getBudgetOverview(userId, startDay, planId),
     getMonthSummary(userId, startDay, accountIds),
     getI18n(),
@@ -129,6 +129,7 @@ export async function PeriodSummary({
     ? Math.round((budget.totalBudgetSpent / budget.totalBudgeted) * 100)
     : 0;
   const over = hasBudget && left < 0;
+  const { daysLeft } = getPeriodProgress(new Date(), startDay);
   const net = summary.monthIncome - summary.monthExpenses;
 
   // Link the Earned/Spent tiles to the same financial period on /transactions.
@@ -164,7 +165,12 @@ export async function PeriodSummary({
                     pct,
                   })}
                   {budget.plan && (
-                    <> · {t("dashboard.planBudgetSuffix", { name: budget.plan.name })}</>
+                    <>
+                      {" · "}
+                      {/budget/i.test(budget.plan.name)
+                        ? budget.plan.name
+                        : t("dashboard.planBudgetSuffix", { name: budget.plan.name })}
+                    </>
                   )}
                 </span>
               </div>
@@ -173,12 +179,21 @@ export async function PeriodSummary({
                 budgeted={budget.totalBudgeted}
                 t={t}
               />
+              {/* What the headline means for today: the same number, spread
+                  over the days it still has to cover. */}
+              {left > 0 && (
+                <p className="mt-2 text-sm tabular-nums">
+                  {plural(daysLeft, "dashboard.hero.perDay.one", "dashboard.hero.perDay.other", {
+                    amount: formatCurrency(left / daysLeft),
+                  })}
+                </p>
+              )}
               {/* The bar only measures spending that has a budget behind it.
                   Without this line the rest of the month's money would simply
                   be missing from the headline — say how much it was and where
                   it went. The card below lists every one of them with amounts. */}
               {budget.unbudgetedTotal > 0 && (
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {t("dashboard.outsideBudget", {
                     amount: formatCurrency(budget.unbudgetedTotal),
                   })}{" "}
@@ -213,7 +228,13 @@ export async function PeriodSummary({
 
         {/* Amounts are unbreakable, so the tiles shrink with the viewport
             instead of spilling out of their track. */}
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 lg:shrink-0">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2 lg:shrink-0 lg:grid-cols-2">
+          <Stat
+            label={t("dashboard.balance")}
+            value={formatCurrency(summary.totalBalance)}
+            valueClass={summary.totalBalance < 0 ? "text-red-300" : undefined}
+            href="/accounts"
+          />
           <Stat
             label={t("dashboard.earned")}
             value={formatCurrency(summary.monthIncome)}
@@ -248,8 +269,8 @@ export function PeriodSummarySkeleton() {
           <Skeleton className="h-16 w-56" />
           <Skeleton className="mt-3 h-2.5 w-full rounded-full" />
         </div>
-        <div className="grid grid-cols-3 gap-2 lg:shrink-0">
-          {[1, 2, 3].map((i) => (
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2 lg:shrink-0 lg:grid-cols-2">
+          {[1, 2, 3, 4].map((i) => (
             <div key={i} className={STAT_TILE}>
               <Skeleton className="mb-1.5 h-3 w-12" />
               <Skeleton className="h-6 w-24" />

@@ -22,7 +22,7 @@ export function SavingTowardList({ spikes }: SavingTowardListProps) {
 
   return (
     <>
-      <div className="space-y-3 max-md:space-y-0">
+      <div className="grid grid-cols-1 gap-3 max-md:gap-0 @2xl:grid-cols-2">
         {spikes.map((spike) => {
           const pct =
             spike.targetAmount > 0

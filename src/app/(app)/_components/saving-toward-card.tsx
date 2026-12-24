@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { PiggyBank } from "lucide-react";
 import {
   Card,
@@ -10,6 +9,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSavingTowardSpikes } from "../_lib/dashboard-queries";
 import { SavingTowardList } from "./saving-toward-list";
+import { MorePotsLink, VISIBLE_POTS } from "./more-pots-link";
 import { getI18n } from "@/lib/i18n/server";
 
 export async function SavingTowardCard({
@@ -24,6 +24,10 @@ export async function SavingTowardCard({
     getI18n(),
   ]);
 
+  // No goals, no card: an empty one took the room of three real ones, and Pots
+  // already explains itself in the menu.
+  if (spikes.length === 0) return null;
+
   return (
     <Card>
       <CardHeader>
@@ -32,30 +36,16 @@ export async function SavingTowardCard({
           {t("dashboard.savingToward.title")}
         </CardTitle>
         <CardDescription>
-          {spikes.length === 0
-            ? t("dashboard.savingToward.empty")
-            : plural(
-                spikes.length,
-                "dashboard.savingToward.goals.one",
-                "dashboard.savingToward.goals.other",
-              )}
+          {plural(
+            spikes.length,
+            "dashboard.savingToward.goals.one",
+            "dashboard.savingToward.goals.other",
+          )}
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        {spikes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <PiggyBank className="h-10 w-10 text-muted-foreground/30 mb-3" />
-            <p className="text-sm text-muted-foreground max-w-xs">
-              {t("dashboard.savingToward.emptyBody")}{" "}
-              <Link href="/pots" className="text-primary hover:underline">
-                {t("dashboard.savingToward.goToPots")}
-              </Link>
-              .
-            </p>
-          </div>
-        ) : (
-          <SavingTowardList spikes={spikes} />
-        )}
+      <CardContent className="@container">
+        <SavingTowardList spikes={spikes.slice(0, VISIBLE_POTS)} />
+        <MorePotsLink hidden={spikes.length - VISIBLE_POTS} plural={plural} />
       </CardContent>
     </Card>
   );

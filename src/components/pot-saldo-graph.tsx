@@ -76,16 +76,20 @@ export function PotSaldoGraph({
   const [hoverX, setHoverX] = useState<number | null>(null);
   const [width, setWidth] = useState(640);
 
-  // Re-measure on mount and on resize.
+  const hasData = lines ? lines.some((l) => l.points.length > 0) : !!series?.length;
+
+  // Watch the container, not the window: a streamed-in card or a collapsing
+  // sidebar changes its width without the window ever resizing.
   useEffect(() => {
-    const update = () => {
-      const w = containerRef.current?.clientWidth ?? 640;
-      setWidth(Math.max(240, w));
-    };
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth > 0) setWidth(Math.max(240, el.clientWidth));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+    // The empty state and the chart are different elements.
+  }, [hasData]);
 
   const allLines: GraphLine[] = useMemo(
     () =>

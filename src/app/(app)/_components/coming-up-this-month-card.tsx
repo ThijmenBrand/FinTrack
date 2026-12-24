@@ -50,7 +50,7 @@ export async function ComingUpThisMonthCard({
               )}
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="@container">
         <ComingUpThisMonthList
           spikes={money.thisMonthSpikes}
           freeToSpend={money.freeToSpend}

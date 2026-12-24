@@ -51,7 +51,7 @@ function visibleRecurring(userId: string) {
 }
 
 /** Pots the user may see: their own, plus pots holding shared-account rows. */
-function visiblePots(userId: string) {
+export function visiblePots(userId: string) {
   return or(
     eq(transactionGroups.userId, userId),
     inArray(transactions.accountId, memberAccountIds(userId)),
