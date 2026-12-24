@@ -86,17 +86,17 @@ case "${1:-}" in
     image="${2:-}"
     [[ "$image" =~ $IMAGE_RE ]] || { echo "refusing image: '$image'"; exit 2; }
     prev="$(current_image)"
-    if [[ "$image" == "$prev" ]]; then log "already running $image"; exit 0; fi
+    if [[ "$image" == "$prev" ]] && healthy app "$image" && healthy worker "$image"; then log "already running $image"; exit 0; fi
     log "pulling $image"
     docker pull -q "$image" >/dev/null
     backup_db
     log "starting new version through Coolify (migrations run on startup)"
     if start "$image"; then
-      if [[ -n "$prev" ]]; then printf '%s\n' "$prev" > "$STATE_DIR/.previous-image"; fi
+      if [[ -n "$prev" && "$prev" != "$image" ]]; then printf '%s\n' "$prev" > "$STATE_DIR/.previous-image"; fi
       log "deployed $image"
     else
       log "deploy failed - see the deployment and logs in Coolify"
-      if [[ -n "$prev" ]]; then
+      if [[ -n "$prev" && "$prev" != "$image" ]]; then
         log "rolling back to $prev"
         start "$prev" || log "ROLLBACK FAILED - check FinTrack in Coolify"
       fi
