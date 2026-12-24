@@ -9,7 +9,7 @@ import {
   recurringTransactions,
   budgetSubLines,
 } from "@/db/schema";
-import { eq, desc, asc, and, gte, lte, like, or, sql, inArray, notInArray, isNull, isNotNull } from "drizzle-orm";
+import { eq, desc, asc, and, gte, lte, like, or, sql, inArray, notInArray, isNull, isNotNull, type SQL } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { logDataEvent } from "@/lib/audit";
 import { collectOrphanAttachments } from "@/lib/attachment-store";
@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
     if (reimbursesExpenseId) {
       conditions.push(sql`${transactions.id} IN (
         SELECT rl.reimbursement_id FROM reimbursement_links rl
-        JOIN transactions e ON e.id = rl.expense_id AND e.user_id = "transactions"."user_id"
+        CROSS JOIN transactions e ON e.id = rl.expense_id AND e.user_id = "transactions"."user_id"
         WHERE rl.expense_id = ${reimbursesExpenseId}
       )`);
     }
@@ -218,7 +218,7 @@ export async function GET(request: NextRequest) {
     // matches first, then clean-division matches (e.g. 3-way split of a larger expense),
     // then by closest date. Used by the reimbursement picker.
     const absNearAmount = nearAmount !== null && Number.isFinite(nearAmount) ? Math.abs(nearAmount) : null;
-    const orderBy = nearDate
+    const orderBy: SQL[] = nearDate
       ? [
           ...(absNearAmount !== null && absNearAmount > 0
             ? [
@@ -235,6 +235,9 @@ export async function GET(request: NextRequest) {
           sql`ABS(julianday(${transactions.date}) - julianday(${nearDate})) ASC`,
         ]
       : [orderFn(sortColumn)];
+    // Insertion order settles ties (a day has many rows), so the page picked
+    // below and the rows rendered from it can never disagree on the order.
+    orderBy.push(sql`"transactions"."rowid" ASC`);
 
     // Every read below is built first and sent together in ONE `db.batch`
     // further down. Against hosted libsql each awaited statement is a network
@@ -329,7 +332,7 @@ export async function GET(request: NextRequest) {
         // those sit on the owner's private accounts.
         reimbursesDescription: sql<string | null>`(
           SELECT GROUP_CONCAT(t2.description, ', ') FROM reimbursement_links rl2
-          JOIN transactions t2 ON t2.id = rl2.expense_id AND t2.user_id = "transactions"."user_id"
+          CROSS JOIN transactions t2 ON t2.id = rl2.expense_id AND t2.user_id = "transactions"."user_id"
           JOIN accounts a2 ON a2.id = t2.account_id
           WHERE rl2.reimbursement_id = ${transactions.id}
             AND (a2.user_id = ${userId} OR a2.id IN (
@@ -343,7 +346,7 @@ export async function GET(request: NextRequest) {
         effectiveAmount: sql<number>`-(${effectiveExpenseAmount()})`,
         reimbursementCount: sql<number>`(
           SELECT COUNT(*) FROM reimbursement_links rl
-          JOIN transactions r ON r.id = rl.reimbursement_id AND r.user_id = "transactions"."user_id"
+          CROSS JOIN transactions r ON r.id = rl.reimbursement_id AND r.user_id = "transactions"."user_id"
           WHERE rl.expense_id = ${transactions.id}
         )`,
         // Pro-rata share too, so `amount - reimbursedTotal` reconciles with
@@ -351,7 +354,7 @@ export async function GET(request: NextRequest) {
         reimbursedTotal: sql<number>`COALESCE(
           (SELECT SUM(r.amount / (SELECT COUNT(*) FROM reimbursement_links rl2 WHERE rl2.reimbursement_id = rl.reimbursement_id))
            FROM reimbursement_links rl
-           JOIN transactions r ON r.id = rl.reimbursement_id AND r.user_id = "transactions"."user_id"
+           CROSS JOIN transactions r ON r.id = rl.reimbursement_id AND r.user_id = "transactions"."user_id"
            WHERE rl.expense_id = ${transactions.id}),
           0
         )`,
@@ -403,15 +406,23 @@ export async function GET(request: NextRequest) {
         parentTransactionId: transactions.parentTransactionId,
         isSplitParent: transactions.isSplitParent,
     };
+    // Pick the page's ids first, then decorate only those rows: SQLite computes
+    // the select list before it sorts, so with the filters inline every
+    // correlated subquery above ran for every matching row, not for one page.
+    const pageIds = db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(whereClause)
+      .orderBy(...orderBy)
+      .limit(limit)
+      .offset(offset);
     const rowsQuery = db
       .select(rowSelect)
       .from(transactions)
       .leftJoin(accounts, eq(transactions.accountId, accounts.id))
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .where(whereClause)
-      .orderBy(...orderBy)
-      .limit(limit)
-      .offset(offset);
+      .where(inArray(transactions.id, pageIds))
+      .orderBy(...orderBy);
 
     // Get distinct types that exist in the database
     const distinctTypesQuery = db

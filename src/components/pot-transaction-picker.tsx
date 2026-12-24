@@ -62,7 +62,7 @@ export function PotTransactionPicker({
   const handleAdd = async (transactionId: string) => {
     setAddingId(transactionId);
     try {
-      await addToPot.mutateAsync({ potId, transactionId });
+      await addToPot.mutateAsync({ potId, transactionIds: [transactionId] });
       onAdded?.();
     } catch {
       // Announced by the mutation cache's onError (see QueryProvider).

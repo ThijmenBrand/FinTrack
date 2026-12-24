@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/api-errors";
 import { db } from "@/db";
+import { runBatch } from "@/db/batch";
 import {
   budgetMonthTargets,
   budgets,
@@ -12,7 +13,7 @@ import {
   transactionGroups,
   transactions,
 } from "@/db/schema";
-import { eq, sql, and, asc, count, inArray } from "drizzle-orm";
+import { eq, and, asc, count, inArray, isNotNull } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { requireAccountAccess, visibleCategories } from "@/lib/account-access";
 import { logDataEvent } from "@/lib/audit";
@@ -47,38 +48,38 @@ export async function GET(request: NextRequest) {
         ? visibleCategories(userId)
         : eq(categories.userId, userId);
 
-    const allCategories = await db
-      .select()
-      .from(categories)
-      .where(where)
-      .orderBy(asc(categories.sortOrder), asc(categories.createdAt));
-
-    const categoriesWithCounts = await Promise.all(
-      allCategories.map(async (cat) => {
-        // Counts and rules stay the owner's own business — someone else's
-        // category comes back as a bare label, not a tally over accounts the
-        // caller can't see.
-        if (cat.userId !== userId) {
-          return { ...cat, transactionCount: 0, rules: [] };
-        }
-
-        const countResult = await db
-          .select({ count: sql<number>`count(*)` })
-          .from(transactions)
-          .where(and(eq(transactions.categoryId, cat.id), eq(transactions.userId, userId)));
-
-        const rulesResult = await db
-          .select()
-          .from(categoryRules)
-          .where(and(eq(categoryRules.categoryId, cat.id), eq(categoryRules.userId, userId)));
-
-        return {
-          ...cat,
-          transactionCount: countResult[0]?.count || 0,
-          rules: rulesResult,
-        };
-      })
-    );
+    // Three reads whatever the number of categories, instead of two more each.
+    // Counts and rules stay the owner's own business — someone else's category
+    // comes back as a bare label, not a tally over accounts the caller can't
+    // see — hence the caller's own userId on both.
+    const [allCategories, counts, rules] = await db.batch([
+      db
+        .select()
+        .from(categories)
+        .where(where)
+        .orderBy(asc(categories.sortOrder), asc(categories.createdAt)),
+      db
+        .select({ categoryId: transactions.categoryId, count: count() })
+        .from(transactions)
+        .where(and(eq(transactions.userId, userId), isNotNull(transactions.categoryId)))
+        .groupBy(transactions.categoryId),
+      db.select().from(categoryRules).where(eq(categoryRules.userId, userId)),
+    ]);
+    const countByCategory = new Map(counts.map((c) => [c.categoryId, c.count]));
+    const rulesByCategory = new Map<string, typeof rules>();
+    for (const rule of rules) {
+      const list = rulesByCategory.get(rule.categoryId);
+      if (list) list.push(rule);
+      else rulesByCategory.set(rule.categoryId, [rule]);
+    }
+    const categoriesWithCounts = allCategories.map((cat) => {
+      const own = cat.userId === userId;
+      return {
+        ...cat,
+        transactionCount: (own && countByCategory.get(cat.id)) || 0,
+        rules: (own && rulesByCategory.get(cat.id)) || [],
+      };
+    });
 
     return NextResponse.json(categoriesWithCounts);
   }, "Failed to fetch categories");
@@ -237,12 +238,14 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    for (let i = 0; i < orderedIds.length; i++) {
-      await db
-        .update(categories)
-        .set({ sortOrder: i })
-        .where(and(eq(categories.id, orderedIds[i]), eq(categories.userId, userId)));
-    }
+    await runBatch(
+      orderedIds.map((id, i) =>
+        db
+          .update(categories)
+          .set({ sortOrder: i })
+          .where(and(eq(categories.id, id), eq(categories.userId, userId))),
+      ),
+    );
 
     return NextResponse.json({ success: true });
   }, "Failed to reorder categories");
