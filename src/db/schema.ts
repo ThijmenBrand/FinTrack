@@ -224,8 +224,8 @@ export const transactions = sqliteTable("transactions", {
   //
   // Migration 0020 DOES declare `ON DELETE cascade` on this column, but never
   // rely on it: it only fires on a connection with `foreign_keys=ON`.
-  // Children are removed explicitly by the code that deletes a parent (DELETE /api/transactions, and applySplit when
-  // re-splitting); the constraint is a backstop, not the mechanism. No
+  // Children are removed explicitly by the code that deletes a parent
+  // (DELETE /api/transactions, and applySplit when re-splitting); the constraint is a backstop, not the mechanism. No
   // onDelete is mirrored here so nobody reads this as the guarantee it isn't.
   parentTransactionId: text("parent_transaction_id").references(
     (): AnySQLiteColumn => transactions.id,

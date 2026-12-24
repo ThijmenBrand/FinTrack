@@ -128,8 +128,8 @@ export async function unlockSession(
  * session is deleted outright, so guessing moves on to the sign-in form and
  * its own rate limits. Returns the attempts left (0 = signed out).
  *
- * Kept in the database, not in memory: serverless instances don't share a
- * process, so an in-memory counter would reset with every cold start.
+ * Kept in the database, not in memory: an in-memory counter would reset
+ * with every deploy or restart.
  */
 export async function recordUnlockFailure(
   sessionId: string,
