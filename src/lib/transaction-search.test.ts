@@ -76,6 +76,28 @@ describe("searchTransactions", () => {
     expect(find("ah", docs)).toEqual(["ah"]);
   });
 
+  it("does not find a topic inside an unrelated word", () => {
+    const d = [
+      doc("a", "Geldautomaat Damrak"), doc("t", "Bus", { category: "Transport" }), doc("b", "Thuisbezorgd.nl"),
+      doc("s", "SPAR City"), doc("spa", "Naar spaarrekening"), doc("w", "Werkgever", { details: ["munkabér"] }), doc("r", "Autoverzekering"),
+    ];
+    expect(find("sport", d)).toEqual([]);
+    expect(find("zorg", d)).toEqual([]);
+    expect(find("auto", d)).toEqual(["r"]);
+    expect(find("spar", d)).toEqual(["s"]);
+    expect(find("sparen", d)).toEqual(["spa"]);
+    expect(find("beer", d)).toEqual([]);
+  });
+
+  it("finds either shop, and a name the bank glued together", () => {
+    const d = [doc("ah", "ALBERTHEIJN 1234"), doc("j", "Jumbo"), doc("l", "Lidl")];
+    expect(find("albert heijn of jumbo", d)).toEqual(["ah", "j"]);
+  });
+
+  it("finds nothing for punctuation alone", () => {
+    expect(find("!!!", docs)).toEqual([]);
+  });
+
   it("repairs a typo and says so", () => {
     const { ids, reading } = search("tuincetrum", docs);
     expect(ids.sort()).toEqual(["intratuin", "intratuin-old"]);

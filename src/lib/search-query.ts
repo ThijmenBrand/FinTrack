@@ -4,7 +4,7 @@
 // Pure and shared: the API searches with it, the search bar previews with it.
 
 import { getFinancialMonthRange } from "@/lib/financial-month";
-import { LONGEST_PHRASE, conceptsFor } from "@/lib/search-lexicon";
+import { LONGEST_PHRASE, isKnownPhrase } from "@/lib/search-lexicon";
 import { normalizeText } from "@/lib/search-text";
 import { toIsoDate } from "@/lib/utils";
 
@@ -100,19 +100,22 @@ function validDay(year: string, month: string, day: string): string | null {
 // ─── Vocabulary ─────────────────────────────────────────────────────────────
 
 const set = (s: string) => new Set(s.split(" "));
+/** A lookup typed text may index: a plain object would answer "constructor". */
+const dict = <T>(entries: Record<string, T> = {}): Record<string, T> =>
+  Object.assign(Object.create(null) as Record<string, T>, entries);
 
 /** Dropped, unless they are all there is or stand between quotes. */
 const FILLER = set(
   "de het een the a an in op bij at on by aan voor for to naar van from en and met with uit ik i we wij my mijn onze our " +
     "me mij is was were are heb hebben heeft had have has did do wat what waar where welke which hoeveel how much veel many " +
     "alle alles all ook also toen er dat die that zoek search find vind toon show laat zien geef give " +
-    "transactie transacties transaction transactions betaling betalingen payment payments betaald paid gekocht bought gedaan " +
-    "tijdens during ergens rond",
+    "transactie transacties transaction transactions betaling betalingen payment payments betaald paid kosten kost cost costs gekocht bought gedaan " +
+    "tijdens during ergens rond tot na sinds since vanaf until after before between tussen nu toe",
 );
 const OR_WORDS = set("of or");
 const NOT_WORDS = set("zonder without niet not geen behalve except");
 
-const TYPE_WORDS: Record<string, SearchTxType[]> = {
+const TYPE_WORDS = dict<SearchTxType[]>({
   inkomsten: ["income"], income: ["income"], verdiend: ["income"], earned: ["income"],
   ontvangen: ["income", "reimbursement"], received: ["income", "reimbursement"],
   uitgaven: ["expense"], uitgave: ["expense"], uitgegeven: ["expense"],
@@ -121,40 +124,43 @@ const TYPE_WORDS: Record<string, SearchTxType[]> = {
   reimbursement: ["reimbursement"], reimbursements: ["reimbursement"], reimbursed: ["reimbursement"],
   overboeking: ["internal_transfer"], overboekingen: ["internal_transfer"],
   transfer: ["internal_transfer"], transfers: ["internal_transfer"],
-};
+});
 
-const MONTHS: Record<string, number> = {};
+const MONTHS = dict<number>();
 [
   "januari january", "februari february", "maart march", "april", "mei may", "juni june", "juli july",
   "augustus august", "september", "oktober october", "november", "december",
 ].forEach((names, i) => names.split(" ").forEach((n) => (MONTHS[n] = i)));
 /** Too short to trust alone ("jan" is also a person): need a day or year beside them. */
-const SHORT_MONTHS: Record<string, number> = {};
+const SHORT_MONTHS = dict<number>();
 ["jan", "feb", "mrt mar", "apr", "", "jun", "jul", "aug", "sep sept", "okt oct", "nov", "dec"].forEach((names, i) =>
   names.split(" ").filter(Boolean).forEach((n) => (SHORT_MONTHS[n] = i)),
 );
 
 /** Monday = 0. */
-const WEEKDAYS: Record<string, number> = {};
+const WEEKDAYS = dict<number>();
 [
   "maandag monday", "dinsdag tuesday", "woensdag wednesday", "donderdag thursday", "vrijdag friday",
   "zaterdag saturday", "zondag sunday",
 ].forEach((names, i) => names.split(" ").forEach((n) => (WEEKDAYS[n] = i)));
 
 /** First month of each three-month season. */
-const SEASONS: Record<string, number> = {
+const SEASONS = dict<number>({
   lente: 2, voorjaar: 2, spring: 2, zomer: 5, summer: 5, herfst: 8, najaar: 8, autumn: 8, winter: 11,
-};
+});
+
+/** Which third of a month. */
+const PARTS = dict({ begin: 0, early: 0, medio: 1, half: 1, mid: 1, eind: 2, einde: 2, end: 2, late: 2 });
 
 type Unit = "day" | "week" | "month" | "quarter" | "year" | "weekend";
-const UNITS: Record<string, Unit> = {
+const UNITS = dict<Unit>({
   dag: "day", dagen: "day", day: "day", days: "day",
   week: "week", weken: "week", weeks: "week",
   maand: "month", maanden: "month", month: "month", months: "month",
   kwartaal: "quarter", kwartalen: "quarter", quarter: "quarter", quarters: "quarter",
   jaar: "year", jaren: "year", year: "year", years: "year",
   weekend: "weekend",
-};
+});
 
 const THIS = set("deze dit this");
 /** The whole unit before this one… */
@@ -162,7 +168,7 @@ const PREVIOUS = set("vorige vorig last previous");
 /** …against the stretch leading up to today. */
 const PAST = set("afgelopen laatste past");
 
-const COUNTS: Record<string, number> = {};
+const COUNTS = dict<number>();
 [
   "een one", "twee two", "drie three", "vier four", "vijf five", "zes six", "zeven seven", "acht eight",
   "negen nine", "tien ten", "elf eleven", "twaalf twelve",
@@ -194,6 +200,12 @@ function yearOf(word: string | undefined): number | null {
   const m = word?.match(/^(?:((?:19|20)\d{2})|['’](\d{2}))$/);
   if (!m) return null;
   return m[1] ? Number(m[1]) : 2000 + Number(m[2]);
+}
+
+/** A year with nothing beside it to say so. Older than any bank export here, it is an amount. */
+function bareYearOf(word: string | undefined): number | null {
+  const year = yearOf(word);
+  return year !== null && year >= 2010 ? year : null;
 }
 
 function dayOf(word: string | undefined): number | null {
@@ -295,6 +307,44 @@ function dateAt(w: string[], i: number, ctx: SearchContext): DateHit | null {
     return null;
   }
 
+  if (word === "week") {
+    // "week 51", "week 51 2025": ISO weeks, week 1 holding 4 January.
+    const n = /^\d{1,2}$/.test(next ?? "") ? Number(next) : 0;
+    if (n >= 1 && n <= 53) {
+      const weekOf = (y: number) => {
+        const jan4 = new Date(y, 0, 4);
+        const monday = shift(toIsoDate(jan4), -((jan4.getDay() + 6) % 7) + 7 * (n - 1));
+        return { from: monday, to: shift(monday, 6) };
+      };
+      const y = yearOf(w[i + 2]);
+      if (y !== null) return { ...weekOf(y), len: 3 };
+      return { ...(weekOf(year).from <= today ? weekOf(year) : weekOf(year - 1)), len: 2, yearless: true };
+    }
+    // "de week van 1 december"
+    const day = next === "van" || next === "of" ? dateAt(w, i + 2, ctx) : null;
+    if (day && day.from === day.to) {
+      const monday = shift(day.from, -((local(day.from).getDay() + 6) % 7));
+      return { from: monday, to: shift(monday, 6), len: 2 + day.len };
+    }
+    return null;
+  }
+
+  // "begin december", "eind maart 2025": a third of the month.
+  if (word in PARTS) {
+    const at = next === "van" || next === "of" ? i + 2 : i + 1;
+    const whole = w[at] in MONTHS ? dateAt(w, at, ctx) : null;
+    if (whole && whole.from !== whole.to) {
+      const month = whole.from.slice(0, 8);
+      const [from, to] = [
+        [`${month}01`, `${month}10`],
+        [`${month}11`, `${month}20`],
+        [`${month}21`, whole.to],
+      ][PARTS[word]];
+      return { from, to, len: at - i + whole.len, yearless: whole.yearless };
+    }
+    return null;
+  }
+
   // "3 weken geleden", "two months ago"
   const count = countOf(word);
   if (count && UNITS[next] && (w[i + 2] === "geleden" || w[i + 2] === "ago")) {
@@ -372,7 +422,7 @@ function dateAfterWord(w: string[], i: number, ctx: SearchContext): DateHit | nu
   if (hit) return hit;
   const day = w[i] ? parseDayInput(w[i]) : null;
   if (day) return { from: day, to: day, len: 1 };
-  const year = yearOf(w[i]);
+  const year = bareYearOf(w[i]);
   return year !== null && !isMoney(w, i) ? { ...yearSpan(year), len: 1 } : null;
 }
 
@@ -426,7 +476,8 @@ function rangeAt(w: string[], i: number, ctx: SearchContext): { range: DateRange
     if (d) return { range: open(d), len: 1 + d.len };
   }
 
-  if (a) return { range: { from: a.from, to: a.to }, len: start - i + a.len };
+  // "tussen 2000 en 2500" is not about the year 2000: half a "between" is none.
+  if (a && !between) return { range: { from: a.from, to: a.to }, len: start - i + a.len };
   if (w[i] === "in" || w[i] === "uit") {
     const d = dateAfterWord(w, i + 1, ctx);
     if (d) return { range: { from: d.from, to: d.to }, len: 1 + d.len };
@@ -475,6 +526,14 @@ function amountAt(w: string[], i: number): { amount: AmountRange; len: number } 
     if (!a) continue;
     const edge = (side === "min") === strict ? a.n + CENT : a.n - CENT;
     return { amount: side === "min" ? { min: edge } : { max: edge }, len: a.end - i };
+  }
+  // "€10-€20", "10-20 euro"
+  const pair = w[i]?.match(/^(€?[\d.,]+)[-–](€?[\d.,]+)$/);
+  if (pair && isMoney(w, i)) {
+    const [low, high] = [parseNumber(pair[1]), parseNumber(pair[2])];
+    if (low !== null && high !== null && low < high) {
+      return { amount: { min: low - CENT, max: high + CENT }, len: CURRENCY.has(w[i + 1] ?? "") ? 2 : 1 };
+    }
   }
   // "50 euro", "€50": plainly an amount. A bare number may also be text.
   const a = num(i);
@@ -549,17 +608,19 @@ export function parseSearch(input: string, ctx: SearchContext): ParsedSearch {
       const date = rangeAt(w, i, ctx);
       if (date) {
         result.ranges.push(date.range);
+        orNext = false;
         i += date.len;
         continue;
       }
       const amount = amountAt(w, i);
       if (amount) {
         result.amounts.push(amount.amount);
+        orNext = false;
         i += amount.len;
         continue;
       }
-      // A year beside other words is a year; on its own it may be an amount.
-      const year = tokens.length > 1 ? yearOf(w[i]) : null;
+      // "2025" is the year; the amount is "€2025".
+      const year = bareYearOf(w[i]);
       if (year !== null) {
         result.ranges.push(yearSpan(year));
         i++;
@@ -567,14 +628,15 @@ export function parseSearch(input: string, ctx: SearchContext): ParsedSearch {
       }
     }
 
-    // A phrase the lexicon knows as one thing: "uit eten", "openbaar vervoer".
+    // A phrase the lexicon knows as one thing: "uit eten", "albert heijn". Kept
+    // whole so that "albert heijn of jumbo" chooses between two shops.
     let size = Math.min(LONGEST_PHRASE, tokens.length - i);
     for (; size > 1; size--) {
       const words = tokens.slice(i, i + size);
       // A word that folds to nothing is an operator: "kleding > 50".
       if (words.some((t, k) => t.quoted || (k > 0 && t.negated) || !normalizeText(t.raw))) continue;
       const text = normalizeText(words.map((t) => t.raw).join(" "));
-      if (conceptsFor(text).length) {
+      if (isKnownPhrase(text)) {
         addTerm({ text, label: words.map((t) => t.raw).join(" ") }, token.negated);
         break;
       }
@@ -607,5 +669,5 @@ function meaningOf(word: string): Pick<SearchAlternative, "amount" | "day" | "ty
   if (day) return { day };
   const n = parseNumber(word);
   if (n !== null) return { amount: { min: Math.abs(n) - CENT, max: Math.abs(n) + CENT } };
-  return Object.hasOwn(TYPE_WORDS, word) ? { types: TYPE_WORDS[word] } : {};
+  return word in TYPE_WORDS ? { types: TYPE_WORDS[word] } : {};
 }

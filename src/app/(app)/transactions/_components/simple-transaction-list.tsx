@@ -29,6 +29,8 @@ import { PaginationBarSkeleton, SimpleRowsSkeleton } from "./transactions-skelet
 import { SAVING_ROW } from "./transaction-row";
 import { PERIOD_OPTIONS } from "./transaction-search-bar";
 import { Amount } from "./transaction-amount";
+import { SearchReadingLine } from "./search-reading";
+import type { SearchReading } from "@/lib/transaction-search";
 
 type Option = { value: string; label: string };
 
@@ -90,6 +92,7 @@ export function SimpleTransactionList({
   onRetry,
   fetching,
   search,
+  searchReading,
   onSearchChange,
   period,
   onPeriodChange,
@@ -113,6 +116,7 @@ export function SimpleTransactionList({
   onRetry?: () => void;
   fetching: boolean;
   search: string;
+  searchReading?: SearchReading | null;
   onSearchChange: (value: string) => void;
   period: string;
   onPeriodChange: (value: string) => void;
@@ -172,6 +176,12 @@ export function SimpleTransactionList({
           options={typeOptions}
           onChange={onTypeChange}
         />
+        {/* Below the field: above it, the field would jump while typing. */}
+        {search && (
+          <div className="empty:hidden sm:basis-full">
+            <SearchReadingLine reading={searchReading} />
+          </div>
+        )}
       </div>
 
       {loading ? (

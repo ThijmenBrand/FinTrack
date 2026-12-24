@@ -787,8 +787,6 @@ function TransactionsPage() {
 
         <PendingTransactions rows={pendingRows} />
 
-        {search && <SearchReadingLine reading={txData?.search} />}
-
         <SimpleTransactionList
           transactions={transactions}
           pagination={pagination}
@@ -798,6 +796,7 @@ function TransactionsPage() {
           onRetry={() => refetchTransactions()}
           fetching={fetching}
           search={search}
+          searchReading={txData?.search}
           onSearchChange={handleSimpleSearch}
           period={periodFilter}
           onPeriodChange={(value) => {

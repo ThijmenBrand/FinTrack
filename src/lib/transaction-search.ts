@@ -5,7 +5,7 @@
 // ever holds so many rows that this shows.
 
 import type { AmountRange, DateRange, ParsedSearch, SearchAlternative, SearchTxType } from "@/lib/search-query";
-import { LEXICON_WORDS, conceptsFor, isKnownWord } from "@/lib/search-lexicon";
+import { LEXICON_WORDS, NOT_COMPOUNDS, conceptsFor, isKnownWord, isOnlyMerchant } from "@/lib/search-lexicon";
 import { editDistance, normalizeText, stem } from "@/lib/search-text";
 
 /** Everything about one transaction that can be searched. */
@@ -95,9 +95,15 @@ type Matcher = (row: Indexed) => boolean;
  */
 function formsOf(word: string, vocabulary: Vocabulary): Set<string> {
   const s = stem(word);
-  return new Set(
-    vocabulary.filter((v) => v.stem === s || (s.length >= 5 && v.stem.endsWith(s))).map((v) => v.word),
-  );
+  const isForm = (v: Vocabulary[number]) => {
+    if (v.word === word) return true;
+    // The Spar is not a form of "sparen".
+    if (isOnlyMerchant(v.word) || NOT_COMPOUNDS.has(v.word)) return false;
+    // Down to three letters, stems meet by chance ("beer" and "ber").
+    if (v.stem === s) return s.length >= 4 || v.word.startsWith(word) || word.startsWith(v.word);
+    return s.length >= 5 && v.stem.endsWith(s);
+  };
+  return new Set(vocabulary.filter(isForm).map((v) => v.word));
 }
 
 const hasAny = (words: Set<string>, wanted: Set<string>) => {
@@ -112,8 +118,17 @@ function literalMatcher(text: string, exact: boolean, vocabulary: Vocabulary): M
   const isNumber = /\d/.test(compact) && compact.length >= 4;
   const single = !exact && !text.includes(" ");
   const forms = single ? formsOf(text, vocabulary) : new Set<string>();
+  // A whole word with a meaning is looked for as a word: "auto" is not in
+  // "geldautomaat", nor "zorg" in "Thuisbezorgd". Anything else may be half a
+  // word still being typed, and is found anywhere.
+  const isTopic = single && conceptsFor(text).length > 0;
+  if (isTopic && text.length >= 4) {
+    for (const v of vocabulary) if (v.word.startsWith(text) && !NOT_COMPOUNDS.has(v.word)) forms.add(v.word);
+  }
   return (row) =>
-    row.text.includes(needle) ||
+    (!isTopic && row.text.includes(needle)) ||
+    // "albert heijn" also where the bank writes ALBERTHEIJN.
+    (!exact && !single && row.text.includes(compact)) ||
     hasAny(row.words, forms) ||
     (single && text.length >= 5 && row.pairs.has(text)) ||
     // Only by its digits: "rabo" is in the IBAN of everyone who banks there.
@@ -188,6 +203,10 @@ export function searchTransactions(
   parsed: ParsedSearch,
   docs: SearchDoc[],
 ): { ids: string[]; reading: SearchReading } {
+  // Nothing legible was typed ("!!!"): nothing found, rather than everything.
+  if (!parsed.terms.length && !parsed.ranges.length && !parsed.amounts.length) {
+    return { ids: [], reading: { ranges: [], amounts: [], terms: [] } };
+  }
   const rows = indexDocs(docs);
   const vocabulary = vocabularyOf(rows);
 

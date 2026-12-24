@@ -302,11 +302,13 @@ export interface ConceptHit {
   isPlace: boolean;
 }
 
-/** Stemmed word or phrase → the concepts it stands for. */
-const index = new Map<string, ConceptHit[]>();
+/** Word or phrase → the concepts it stands for, as spelled and stemmed. */
+const exactIndex = new Map<string, ConceptHit[]>();
+const stemIndex = new Map<string, ConceptHit[]>();
 /** Single words worth correcting a typo towards. */
 export const LEXICON_WORDS: string[] = [];
 const merchantWords = new Set<string>();
+const merchantNames = new Set<string>();
 let longest = 1;
 
 const stemPhrase = (text: string) => text.split(" ").map(stem).join(" ");
@@ -321,28 +323,59 @@ for (const c of CONCEPTS) {
     merchants: Array.from(merchants, ([text, label]) => ({ text, label })),
   };
   const add = (text: string, isPlace: boolean) => {
-    const key = stemPhrase(text);
-    const hits = index.get(key) ?? [];
-    if (!hits.some((h) => h.concept === concept)) hits.push({ concept, isPlace });
-    index.set(key, hits);
+    for (const [index, key] of [[exactIndex, text], [stemIndex, stemPhrase(text)]] as const) {
+      const hits = index.get(key) ?? [];
+      if (!hits.some((h) => h.concept === concept)) hits.push({ concept, isPlace });
+      index.set(key, hits);
+    }
     const size = text.split(" ").length;
     longest = Math.max(longest, size);
     if (size === 1) LEXICON_WORDS.push(text);
   };
   words.forEach((w) => add(w, false));
   places.forEach((w) => add(w, true));
-  for (const m of concept.merchants) for (const w of m.text.split(" ")) merchantWords.add(w);
+  for (const m of concept.merchants) {
+    merchantNames.add(m.text);
+    const parts = m.text.split(" ");
+    longest = Math.max(longest, parts.length);
+    for (const w of parts) merchantWords.add(w);
+  }
 }
 
 /** Longest phrase in the lexicon, in words. */
 export const LONGEST_PHRASE = longest;
 
-/** `text` must already be normalized. */
+/** A shop's name, or part of one, that means nothing else here: "spar", not "bakker". */
+export function isOnlyMerchant(text: string): boolean {
+  return merchantWords.has(text) && !exactIndex.has(text);
+}
+
+/**
+ * `text` must already be normalized. As spelled first: "beer" is a drink, and
+ * only by its stem also the Hungarian "bér" (wage); "spar" is a shop, and only
+ * by its stem also "sparen".
+ */
 export function conceptsFor(text: string): ConceptHit[] {
-  return index.get(stemPhrase(text)) ?? [];
+  const exact = exactIndex.get(text);
+  if (exact) return exact;
+  return isOnlyMerchant(text) ? [] : (stemIndex.get(stemPhrase(text)) ?? []);
+}
+
+/** Several words that are one thing, a topic ("uit eten") or a shop ("albert heijn"). */
+export function isKnownPhrase(text: string): boolean {
+  return text.includes(" ") && (merchantNames.has(text) || conceptsFor(text).length > 0);
 }
 
 /** A word the lexicon knows, so not one to "correct". */
 export function isKnownWord(text: string): boolean {
-  return index.has(stemPhrase(text)) || merchantWords.has(text);
+  return merchantWords.has(text) || conceptsFor(text).length > 0;
 }
+
+/**
+ * Words that hold a topic word by accident, or name something else with it.
+ * They are never read as a compound of it: transport is not a sport.
+ */
+export const NOT_COMPOUNDS = new Set(
+  ("transport transportation transporten esprit trainmore kindergarten sportschool betaalpakket oranjepakket " +
+    "autowerk autoriteit automaat automatisch automatische automatic automatically autor").split(" "),
+);

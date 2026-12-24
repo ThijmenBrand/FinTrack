@@ -52,6 +52,12 @@ describe("parseSearch: periods", () => {
     ["tussen 10 en 20 december", "2026-12-10", "2026-12-20"],
     ["november tot februari", "2025-11-01", "2026-02-28"],
     ["1-3-2026 t/m 15-3-2026", "2026-03-01", "2026-03-15"],
+    ["week 51", "2026-12-14", "2026-12-20"],
+    ["week 1 2025", "2024-12-30", "2025-01-05"],
+    ["de week van 1 december", "2026-11-30", "2026-12-06"],
+    ["begin december", "2026-12-01", "2026-12-10"],
+    ["eind februari 2024", "2024-02-21", "2024-02-29"],
+    ["1 maart - 15 april", "2026-03-01", "2026-04-15"],
     ["sinds oktober", "2026-10-01", undefined],
     ["voor 1 maart 2026", undefined, "2026-02-28"],
     ["na 1 maart 2026", "2026-03-02", undefined],
@@ -92,6 +98,9 @@ describe("parseSearch: amounts", () => {
     }
     expect(amount("onder 12,50").max).toBeCloseTo(12.495);
     expect(amount("tussen 10 en 20")).toEqual({ min: 9.995, max: 20.005 });
+    expect(amount("tussen 2000 en 2500")).toEqual({ min: 1999.995, max: 2500.005 });
+    expect(amount("€10-€20")).toEqual({ min: 9.995, max: 20.005 });
+    expect(amount("vanaf 2000").min).toBeCloseTo(1999.995);
     expect(amount("~100")).toEqual({ min: 90, max: 110.00000000000001 });
     expect(amount("rond 100")).toEqual(amount("~100"));
     expect(amount("€ 1.250,00").min).toBeCloseTo(1249.995);
@@ -102,7 +111,13 @@ describe("parseSearch: amounts", () => {
     expect(term.negated).toBe(false);
     expect(term.any[0].text).toBe("12 50");
     expect(term.any[0].amount!.min).toBeCloseTo(12.495);
-    expect(parse("2025").terms[0].any[0].amount!.min).toBeCloseTo(2024.995);
+    expect(parse("1250").terms[0].any[0].amount!.min).toBeCloseTo(1249.995);
+  });
+
+  it("reads a lone year as the year, and as an amount with a currency", () => {
+    expect(range("2025")).toEqual(["2025-01-01", "2025-12-31"]);
+    expect(amount("€2025").min).toBeCloseTo(2024.995);
+    expect(amount("kosten boven 1000").min).toBeCloseTo(1000.005);
   });
 
   it("lets a full date be text or that day", () => {
@@ -114,6 +129,8 @@ describe("parseSearch: combining", () => {
   it("excludes, joins and quotes", () => {
     expect(parse("supermarkt -jumbo").terms.map((t) => t.negated)).toEqual([false, true]);
     expect(parse("boodschappen zonder lidl").terms.map((t) => t.negated)).toEqual([false, true]);
+    expect(words("albert heijn of jumbo")).toEqual(["albert heijn|jumbo"]);
+    expect(words("kleding maart of april jumbo")).toEqual(["kleding", "jumbo"]);
     expect(words("jumbo of lidl")).toEqual(["jumbo|lidl"]);
     expect(parse('"albert heijn"').terms[0].any[0].exact).toBe(true);
   });
@@ -121,6 +138,12 @@ describe("parseSearch: combining", () => {
   it("keeps a phrase the lexicon knows, and an IBAN, in one piece", () => {
     expect(words("openbaar vervoer")).toEqual(["openbaar vervoer"]);
     expect(words("NL91 ABNA 0417 1643 00")).toEqual(["nl91abna0417164300"]);
+  });
+
+  it("is not thrown by words every JavaScript object knows", () => {
+    for (const s of ["constructor", "vorige constructor", "3 constructor geleden", "toString"]) {
+      expect(parse(s).ranges).toEqual([]);
+    }
   });
 
   it("searches filler words when there is nothing else", () => {
