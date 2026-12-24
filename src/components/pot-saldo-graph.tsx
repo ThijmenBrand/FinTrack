@@ -16,6 +16,14 @@ export interface GraphLine {
   /** Shown in the tooltip when set. */
   label?: string;
   dashed?: boolean;
+  /** Where the line is expected to go: drawn dotted, on from the last point,
+   *  shaded `margin` either side when it has one. */
+  forecast?: (SaldoPoint & { margin?: number })[];
+}
+
+/** Everything a line can be read at: what happened, then what is expected. */
+function readable(line: GraphLine): NonNullable<GraphLine["forecast"]> {
+  return line.forecast ? [...line.points, ...line.forecast] : line.points;
 }
 
 interface PotSaldoGraphProps {
@@ -89,13 +97,18 @@ export function PotSaldoGraph({
   );
 
   // The first line drives hover/points; the rest are read at the same date.
-  const primary = allLines[0]?.points ?? [];
+  const primary = allLines[0] ? readable(allLines[0]) : [];
 
   const chart = useMemo(() => {
     if (allLines.length === 0) return null;
 
     const allPoints = allLines.flatMap((l) =>
-      l.points.map((p) => ({ x: toDateNum(p.date), y: p.value }))
+      readable(l).flatMap((p) => {
+        const x = toDateNum(p.date);
+        return p.margin
+          ? [{ x, y: p.value - p.margin }, { x, y: p.value + p.margin }]
+          : [{ x, y: p.value }];
+      })
     );
 
     const minX = Math.min(...allPoints.map((p) => p.x));
@@ -128,6 +141,20 @@ export function PotSaldoGraph({
 
     return {
       paths: allLines.map((l) => buildPath(l.points)),
+      // Starts on the last real point, so the two halves join up.
+      forecastPaths: allLines.map((l) =>
+        l.forecast?.length ? buildPath([...l.points.slice(-1), ...l.forecast]) : null
+      ),
+      margins: allLines.map((l) =>
+        !l.dashed && l.forecast?.some((p) => p.margin)
+          ? `M ${[
+              ...l.forecast.map((p) => `${xFor(p.date)} ${yFor(p.value + (p.margin ?? 0))}`),
+              ...[...l.forecast]
+                .reverse()
+                .map((p) => `${xFor(p.date)} ${yFor(p.value - (p.margin ?? 0))}`),
+            ].join(" L ")} Z`
+          : null
+      ),
       xFor,
       yFor,
       innerW,
@@ -280,6 +307,19 @@ export function PotSaldoGraph({
           />
         )}
 
+        {/* How far off the forecast may be, behind the lines themselves */}
+        {chart.margins.map(
+          (d, i) =>
+            d && (
+              <path
+                key={`margin-${i}`}
+                d={d}
+                fill={allLines[i].color || DEFAULT_COLOR}
+                fillOpacity={0.12}
+              />
+            )
+        )}
+
         {/* Series */}
         {chart.paths.map((d, i) => (
           <path
@@ -294,6 +334,23 @@ export function PotSaldoGraph({
             strokeLinecap="round"
           />
         ))}
+
+        {chart.forecastPaths.map(
+          (d, i) =>
+            d && (
+              <path
+                key={`forecast-${i}`}
+                d={d}
+                fill="none"
+                stroke={allLines[i].color || DEFAULT_COLOR}
+                strokeOpacity={allLines[i].dashed ? 0.45 : 0.9}
+                strokeDasharray="0.1 4"
+                strokeWidth={allLines[i].dashed ? 1.5 : 2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            )
+        )}
 
         {/* Points on the primary line */}
         {showPoints &&
@@ -324,7 +381,7 @@ export function PotSaldoGraph({
               // Dashed lines are references, not readings — no dot, no tooltip row.
               const p = l.dashed
                 ? null
-                : l.points.find((q) => q.date === hoverPoint.point.date);
+                : readable(l).find((q) => q.date === hoverPoint.point.date);
               if (!p) return null;
               return (
                 <circle
@@ -372,9 +429,11 @@ export function PotSaldoGraph({
               month: "short",
               year: "numeric",
             })}
+            {allLines[0].forecast?.some((p) => p.date === hoverPoint.point.date) &&
+              ` · ${t("saldoGraph.expected")}`}
           </div>
           {allLines.map((l, i) => {
-            const p = l.points.find((q) => q.date === hoverPoint.point.date);
+            const p = readable(l).find((q) => q.date === hoverPoint.point.date);
             if (!p) return null;
             return (
               <div
@@ -392,6 +451,12 @@ export function PotSaldoGraph({
                 )}
                 <span className="font-semibold tabular-nums">
                   {formatValue(p.value)}
+                  {!!p.margin && (
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      ± {formatValue(p.margin)}
+                    </span>
+                  )}
                 </span>
               </div>
             );
