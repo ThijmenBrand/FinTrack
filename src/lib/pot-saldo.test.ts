@@ -19,6 +19,22 @@ const base = {
 };
 
 describe("potGraph", () => {
+  it("draws one point per day, at what the day ended on", () => {
+    const g = potGraph({
+      ...base,
+      phase: "spending",
+      transactions: [
+        { date: "2026-07-14", amount: -10, type: "expense" },
+        { date: "2026-07-14", amount: -5, type: "expense" },
+        { date: "2026-07-15", amount: -1, type: "expense" },
+      ],
+    });
+    expect(g.series).toEqual([
+      { date: "2026-07-14", value: 15 },
+      { date: "2026-07-15", value: 16 },
+    ]);
+  });
+
   it("plots what was set aside while saving, up to today, with the pace line", () => {
     const g = potGraph({
       ...base,

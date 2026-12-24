@@ -41,7 +41,6 @@ export function PotBudgetsList({ pots }: { pots: DashboardPotBudget[] }) {
                 total={pot.total}
                 status={pot.status}
                 categoryColor={pot.categoryColor}
-                size="card"
                 meta={
                   pot.worstLine && (
                     <p className={`text-xs ${TONE.exceeded.text}`}>

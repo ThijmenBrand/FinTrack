@@ -299,7 +299,7 @@ describe("GET /api/transactions — split parents", () => {
   });
 });
 
-describe("GET /api/transactions — the by-pot view", () => {
+describe("GET /api/transactions — pots", () => {
   const now = new Date().toISOString();
   const row = (id: string, amount: number, extra: Record<string, string | number> = {}) => {
     const cols: Record<string, string | number> = {
@@ -336,22 +336,10 @@ describe("GET /api/transactions — the by-pot view", () => {
     await row("mixed-out", -60, { parent_transaction_id: "mixed" });
   });
 
-  it("noPot lists what no pot holds: whole splits as one row, a half-potted one by its loose part", async () => {
-    const body = await (await get("noPot=true")).json();
-    expect(ids(body)).toEqual(["loose", "mixed-out", "whole"]);
-    expect(body.pagination.total).toBe(3);
-  });
-
-  it("the pots' nets and the rest add up to the total, which noPot leaves alone", async () => {
-    const all = await (await get("")).json();
-    const rest = await (await get("noPot=true")).json();
-    expect(rest.totals).toEqual(all.totals);
-    expect(rest.potTotals).toEqual(all.potTotals);
-    expect(rest.potTotals[0].net).toBe(-65);
-    expect(rest.noPotNet).toBe(-100);
-    expect(rest.noPotNet + rest.potTotals[0].net).toBe(all.totals.net);
-    const listed = rest.data.reduce((sum: number, r: { amount: number }) => sum + r.amount, 0);
-    expect(listed).toBe(rest.noPotNet);
+  it("nets the split parts in a pot, and adds up with the rows outside it", async () => {
+    const { potTotals, totals } = await (await get("")).json();
+    expect(potTotals).toMatchObject([{ groupId: "pot", net: -65, memberCount: 2 }]);
+    expect(totals.net).toBe(-165);
   });
 
   it("counts each pot's own members, so a pot fully in view is not partial", async () => {
@@ -373,39 +361,15 @@ describe("GET /api/transactions — the by-pot view", () => {
     await row("deposit", 200, { group_id: "savings", type: "internal_transfer" });
     const savings = (b: { potTotals: { groupId: string }[] }) =>
       b.potTotals.find((p) => p.groupId === "savings");
-    expect(savings(await (await get("noPot=true")).json())).toMatchObject({
+    expect(savings(await (await get("")).json())).toMatchObject({
       net: 0,
       memberCount: 1,
       totalMemberCount: 1,
     });
     // Hidden from the list, so not counted in the pot either.
     await row("treat", -5, { group_id: "savings" });
-    const hidden = await (await get("noPot=true&excludeType=internal_transfer")).json();
+    const hidden = await (await get("excludeType=internal_transfer")).json();
     expect(savings(hidden)).toMatchObject({ net: -5, memberCount: 1, isPartial: false });
-  });
-
-  it("lists the rows of someone else's pot, which has no panel of its own", async () => {
-    await row("joint", -12, { account_id: "acc-shared", group_id: "pot" });
-    await row("joint-split", -50, { account_id: "acc-shared", is_split_parent: 1 });
-    await row("joint-part", -50, {
-      account_id: "acc-shared",
-      parent_transaction_id: "joint-split",
-      group_id: "pot",
-    });
-    actor = EDITOR;
-    const body = await (await get("noPot=true")).json();
-    expect(ids(body)).toEqual(["joint", "joint-split"]);
-    expect(body.noPotNet).toBe(-62);
-    expect(body.noPotNet).toBe(body.totals.net);
-  });
-
-  it("periodOf scopes a pot's rows to the typed period and ignores the other words", async () => {
-    await row("earlier", -7, { group_id: "pot", date: "2026-03-02" });
-    const all = await (await get("search=march 2026 potted&today=2026-08-20")).json();
-    expect(all.data).toEqual([]);
-    const body = await (await get("groupId=pot&periodOf=march 2026 potted&today=2026-08-20")).json();
-    expect(ids(body)).toEqual(["earlier"]);
-    expect(body.search).toBeNull();
   });
 
   it("id returns that one row, a split part included, and never one out of reach", async () => {

@@ -20,8 +20,10 @@ import {
 import { potPhase } from "@/lib/pot-budget";
 import { toIsoDate } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/client";
-import type { PotBudgetTree, PotBudgetView, PotUnplannedGroup } from "@/types/api";
-import { PotHero } from "./pot-hero";
+import { lineNamer, potFacts, potSpendGroups, type PotSpendGroup } from "@/lib/pot-insights";
+import type { PotBudgetTree, PotBudgetView } from "@/types/api";
+import { PotHero, PotTimeline } from "./pot-hero";
+import { Facts, WhereItWent } from "./overview";
 import { BudgetView } from "./budget-view";
 import { BudgetEditor } from "./budget-editor";
 import { TransactionsTab } from "./transactions-tab";
@@ -35,7 +37,7 @@ import {
   type PotBudgetDraft,
 } from "./draft";
 
-export type PotTab = "budget" | "transactions" | "settings";
+export type PotTab = "overview" | "transactions" | "settings";
 
 interface PotDialogProps {
   /** The pot to show; null closes the dialog. */
@@ -47,11 +49,11 @@ interface PotDialogProps {
 }
 
 /**
- * Everything about one pot in one place: what it's at (hero + graph), and tabs
- * for its budget, its transactions and its settings. A phone gets it as a
+ * Everything about one pot in one place: what it's at, and tabs for where the
+ * money went against the budget, its transactions and its settings. A phone gets it as a
  * full-height bottom sheet.
  */
-export function PotDialog({ potId, onOpenChange, initialTab = "budget", onSaved }: PotDialogProps) {
+export function PotDialog({ potId, onOpenChange, initialTab = "overview", onSaved }: PotDialogProps) {
   // Asked before closing: true keeps the dialog open (unsaved budget edits).
   const holdOpenRef = useRef<() => boolean>(() => false);
   // A phone sheet can't be held open once a swipe has started, so with
@@ -67,7 +69,7 @@ export function PotDialog({ potId, onOpenChange, initialTab = "budget", onSaved 
         onOpenChange(open);
       }}
     >
-      <DialogContent className="h-[90dvh] bg-popover-solid gap-0 p-0 sm:h-[85vh] sm:max-h-[56rem] sm:max-w-2xl">
+      <DialogContent className="h-[90dvh] bg-popover-solid gap-0 p-0 sm:h-[85vh] sm:max-h-[56rem] sm:max-w-4xl">
         {potId && (
           <PotDialogBody
             key={potId}
@@ -122,7 +124,7 @@ function PotDialogBody({
   const { t } = useI18n();
   const { data, isLoading } = usePotDetails(potId);
   const { data: pots = [] } = usePots();
-  const { data: categories = [] } = useCategories();
+  const { data: categories = [], isLoading: categoriesLoading } = useCategories();
   // Its own query rather than the details' copy: one created from the editor
   // lands in it at once, before the details refetch.
   const { data: potCategories = [] } = usePotCategories(potId);
@@ -132,6 +134,8 @@ function PotDialogBody({
   const saveBudget = useSavePotBudget();
 
   const [tab, setTab] = useState<PotTab>(initialTab);
+  // The category the transactions tab is narrowed to, by its group key.
+  const [categoryKey, setCategoryKey] = useState<string | null>(null);
   // Non-null while the budget is being edited; `baseline` is what it started as.
   const [draft, setDraft] = useState<PotBudgetDraft | null>(null);
   const [baseline, setBaseline] = useState<PotBudgetDraft | null>(null);
@@ -146,7 +150,7 @@ function PotDialogBody({
   useEffect(() => {
     holdOpenRef.current = () => {
       if (!dirty) return false;
-      setTab("budget");
+      setTab("overview");
       setConfirmDiscard(true);
       return true;
     };
@@ -168,7 +172,12 @@ function PotDialogBody({
     [pots, potId],
   );
 
-  if (isLoading || !data) {
+  const groups = useMemo(() => potSpendGroups(data?.transactions ?? []), [data?.transactions]);
+  const facts = useMemo(() => potFacts(data?.transactions ?? []), [data?.transactions]);
+  const lineOf = useMemo(() => lineNamer(data?.budget.lines ?? []), [data?.budget.lines]);
+
+  // The categories too: without them everything reads as uncategorized.
+  if (isLoading || categoriesLoading || !data) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto sm:p-0">
         <PotDetailSkeleton />
@@ -179,13 +188,22 @@ function PotDialogBody({
   const { pot } = data;
   const phase = potPhase(pot, todayIso);
 
+  const colorOf = (g: PotSpendGroup) => (g.categoryId ? categoryMap.get(g.categoryId)?.color ?? null : null);
+  const nameOf = (g: PotSpendGroup) => {
+    const category = g.categoryId ? categoryMap.get(g.categoryId)?.name : undefined;
+    const potCategory = g.potCategoryId ? potCategoryMap.get(g.potCategoryId)?.name : undefined;
+    return [category ?? t("pots.budget.uncategorized"), potCategory].filter(Boolean).join(" › ");
+  };
+  const shownGroups = groups.filter((g) => g.spent !== 0);
+  const filterGroup = groups.find((g) => g.key === categoryKey);
+
   const seedDraft = () => draftFromTree(viewToTree(data.budget), pot.targetDate);
   const startEditing = (apply?: (d: PotBudgetDraft) => PotBudgetDraft) => {
     const base = seedDraft();
     setBaseline(base);
     setDraft(apply ? apply(draft ?? base) : draft ?? base);
     setSaveError(null);
-    setTab("budget");
+    setTab("overview");
   };
   const stopEditing = () => {
     setDraft(null);
@@ -221,7 +239,7 @@ function PotDialogBody({
     }
   };
 
-  const addUnplanned = (group: PotUnplannedGroup & { categoryId: string }) => {
+  const addAsLine = (group: PotSpendGroup & { categoryId: string }) => {
     const potCategory = group.potCategoryId ? potCategoryMap.get(group.potCategoryId) : undefined;
     const category = potCategory
       ? { id: potCategory.id, name: potCategory.name, pot: true }
@@ -261,13 +279,27 @@ function PotDialogBody({
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="space-y-4 sm:px-6 sm:pt-6">
-          <PotHero data={data} phase={phase} todayIso={todayIso} onAllocate={() => setShowAllocate(true)} />
+          <PotHero
+            data={data}
+            phase={phase}
+            todayIso={todayIso}
+            groups={shownGroups}
+            nameOf={nameOf}
+            colorOf={colorOf}
+            onAllocate={() => setShowAllocate(true)}
+          />
         </div>
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as PotTab)}>
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v as PotTab);
+            setCategoryKey(null);
+          }}
+        >
           <div className="sticky top-0 z-10 bg-popover-solid pb-2 pt-4 sm:px-6">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="budget">{t("pots.dialog.tabBudget")}</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-[1fr_auto_1fr] sm:grid-cols-3">
+              <TabsTrigger value="overview">{t("pots.dialog.tabOverview")}</TabsTrigger>
               <TabsTrigger value="transactions">
                 {t("pots.dialog.tabTransactions")}
                 <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{data.transactions.length}</span>
@@ -276,7 +308,7 @@ function PotDialogBody({
             </TabsList>
           </div>
           <div className="pb-6 pt-2 sm:px-6">
-            <TabsContent value="budget" className="mt-0">
+            <TabsContent value="overview" className="mt-0">
               {draft ? (
                 <BudgetEditor
                   draft={draft}
@@ -291,19 +323,51 @@ function PotDialogBody({
                   idPrefix="pot-budget"
                 />
               ) : (
-                <BudgetView
-                  budget={data.budget}
-                  targetDate={pot.targetDate}
-                  categories={categoryMap}
-                  potCategories={potCategoryMap}
-                  categoryColor={pot.categoryColor}
-                  onEdit={() => startEditing()}
-                  onAddFromUnplanned={addUnplanned}
-                />
+                <div className="space-y-6">
+                  {phase === "saving" && <PotTimeline data={data} phase={phase} todayIso={todayIso} />}
+                  {facts && <Facts facts={facts} />}
+                  <div className="grid gap-6 md:grid-cols-2 [&>:only-child]:col-span-full">
+                    {shownGroups.length > 0 && (
+                      <WhereItWent
+                        groups={shownGroups}
+                        nameOf={nameOf}
+                        colorOf={colorOf}
+                        lineOf={lineOf}
+                        hasLines={data.budget.lines.length > 0}
+                        onSelect={(key) => {
+                          setCategoryKey(key);
+                          setTab("transactions");
+                        }}
+                        onAddAsLine={addAsLine}
+                      />
+                    )}
+                    <BudgetView
+                      budget={data.budget}
+                      targetDate={pot.targetDate}
+                      categories={categoryMap}
+                      potCategories={potCategoryMap}
+                      categoryColor={pot.categoryColor}
+                      onEdit={() => startEditing()}
+                    />
+                  </div>
+                  {phase !== "saving" && <PotTimeline data={data} phase={phase} todayIso={todayIso} />}
+                </div>
               )}
             </TabsContent>
             <TabsContent value="transactions" className="mt-0">
-              <TransactionsTab data={data} potCategories={potCategoryMap} />
+              <TransactionsTab
+                key={categoryKey}
+                data={data}
+                potCategories={potCategoryMap}
+                lineOf={lineOf}
+                filter={filterGroup ? { key: filterGroup.key, name: nameOf(filterGroup) } : null}
+                onClearFilter={() => setCategoryKey(null)}
+                onLeave={() => {
+                  if (holdOpenRef.current()) return false;
+                  close();
+                  return true;
+                }}
+              />
             </TabsContent>
             <TabsContent value="settings" className="mt-0">
               <SettingsTab

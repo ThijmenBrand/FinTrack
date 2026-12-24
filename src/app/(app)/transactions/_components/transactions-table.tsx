@@ -87,10 +87,6 @@ export function PaginationBar({
 }
 
 interface TransactionsTableProps {
-  /** Names the list when it is one part of the page, e.g. "Not in a pot". */
-  title?: string;
-  /** Beside the title, such as what those rows add up to. */
-  titleAside?: ReactNode;
   pagination: Pagination;
   setPagination: Dispatch<SetStateAction<Pagination>>;
   loading: boolean;
@@ -125,8 +121,6 @@ interface TransactionsTableProps {
 }
 
 export function TransactionsTable({
-  title,
-  titleAside,
   pagination,
   setPagination,
   loading,
@@ -171,14 +165,10 @@ export function TransactionsTable({
           <Skeleton className="h-4 w-28" />
         ) : (
           <h2 className="text-sm font-medium">
-            {title}
-            <span className={title ? "ml-2 font-normal text-muted-foreground" : undefined}>
-              {plural(pagination.total, "common.transactions.one", "common.transactions.other")}
-            </span>
+            {plural(pagination.total, "common.transactions.one", "common.transactions.other")}
           </h2>
         )}
         <div className="flex items-center gap-3">
-          {titleAside}
           {/* No column of its own: the rows say what they are in words. */}
           <div className="hidden text-sm text-muted-foreground md:block">
             <HeaderFilterDropdown

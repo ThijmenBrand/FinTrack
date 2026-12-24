@@ -138,7 +138,6 @@ export function PotCard({
             total={pot.targetAmount}
             status={spendStatus(pot.spentAmount, pot.targetAmount)}
             categoryColor={pot.categoryColor}
-            size="card"
             meta={
               <p className="text-xs text-muted-foreground">
                 {pot.lineCount > 0

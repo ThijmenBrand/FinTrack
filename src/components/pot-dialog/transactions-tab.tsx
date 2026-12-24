@@ -1,100 +1,120 @@
 "use client";
 
-import { useMemo } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { spendGroupKey } from "@/lib/pot-insights";
 import type { PotCategory, PotDetails } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
 
-const SHOWN = 20;
+const STEP = 20;
 
 /**
- * The pot's transactions, newest first. With a budget planned, each one says
- * which line it counts toward — moving it means changing its category (or
- * the pot category under it).
+ * The pot's transactions, newest first, or only those of one category when
+ * opened from the overview. With a budget planned, each one says which line it
+ * counts toward — moving it means changing its category (or the pot category
+ * under it).
  */
 export function TransactionsTab({
   data,
   potCategories,
+  lineOf,
+  filter,
+  onClearFilter,
+  onLeave,
 }: {
   data: PotDetails;
   potCategories: Map<string, PotCategory>;
+  lineOf: (tx: { categoryId: string | null; potCategoryId: string | null }) => string | undefined;
+  /** A category to narrow to, by its spendGroupKey. */
+  filter: { key: string; name: string } | null;
+  onClearFilter: () => void;
+  /** Leaving for the transactions page; false stops it. */
+  onLeave: () => boolean;
 }) {
   const { t, formatCurrency: fc, formatDate } = useI18n();
-  const { pot, transactions, budget } = data;
+  // Already behind this dialog, narrowed to this pot. Going there again would
+  // only drop the list's other filters from the URL.
+  const onTransactionsPage = usePathname() === "/transactions";
+  const [shown, setShown] = useState(STEP);
+  const { pot, budget } = data;
   const hasLines = budget.lines.length > 0;
+  const transactions = filter
+    ? data.transactions.filter((tx) => tx.type !== "internal_transfer" && spendGroupKey(tx) === filter.key)
+    : data.transactions;
 
-  // Category (or pot category) → the line it counts toward, as "Line" or
-  // "Parent › Sub-line". A pot category's line wins over its parent's — the
-  // same order the server attributes spend in (lineForSpend).
-  const lineOf = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const l of budget.lines) {
-      for (const c of [...l.categoryIds, ...l.potCategoryIds]) map.set(c, l.name);
-      for (const child of l.children) {
-        for (const c of [...child.categoryIds, ...child.potCategoryIds]) map.set(c, `${l.name} › ${child.name}`);
-      }
-    }
-    return map;
-  }, [budget.lines]);
-
-  if (transactions.length === 0) {
-    return <p className="py-6 text-center text-sm italic text-muted-foreground">{t("pots.detail.noLinked")}</p>;
+  if (data.transactions.length === 0) {
+    return <p className="py-6 text-center text-sm text-muted-foreground">{t("pots.detail.noLinked")}</p>;
   }
 
   return (
-    <div className="space-y-2">
-      {hasLines && <p className="text-xs text-muted-foreground">{t("pots.tx.hint")}</p>}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {filter ? (
+          <Button variant="secondary" size="sm" onClick={onClearFilter} aria-label={t("pots.tx.clearFilter", { name: filter.name })}>
+            {filter.name}
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        ) : (
+          <p className="min-w-0 flex-1 basis-64 text-xs text-muted-foreground">{hasLines && t("pots.tx.hint")}</p>
+        )}
+        <Button variant="outline" size="sm" asChild>
+          <Link
+            href={`/transactions?pot=${pot.id}`}
+            onClick={(e) => {
+              if (!onLeave() || onTransactionsPage) e.preventDefault();
+            }}
+          >
+            {t("pots.detail.viewFullList")}
+          </Link>
+        </Button>
+      </div>
       <ul className="divide-y rounded-lg border">
-        {transactions.slice(0, SHOWN).map((tx) => {
-          const line =
-            (tx.potCategoryId ? lineOf.get(tx.potCategoryId) : undefined) ??
-            (tx.categoryId ? lineOf.get(tx.categoryId) : undefined);
+        {transactions.slice(0, shown).map((tx) => {
+          const line = lineOf(tx);
           const potCategory = tx.potCategoryId ? potCategories.get(tx.potCategoryId) : undefined;
           const label =
-            tx.type === "internal_transfer" ? t("pots.tx.transfer") : line ?? t("pots.budget.unplanned");
+            tx.type === "internal_transfer" ? t("pots.tx.transfer") : line ?? t("pots.budget.notOnLine");
           return (
             <li key={tx.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{tx.description}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {formatDate(tx.date)}
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="shrink-0">{formatDate(tx.date)}</span>
                   {tx.categoryName && (
                     <>
-                      {" · "}
-                      <span style={{ color: tx.categoryColor || undefined }}>{tx.categoryName}</span>
-                      {potCategory && ` › ${potCategory.name}`}
+                      <span
+                        className="ml-1 h-2 w-2 shrink-0 rounded-full bg-muted-foreground/50"
+                        style={tx.categoryColor ? { backgroundColor: tx.categoryColor } : undefined}
+                        aria-hidden
+                      />
+                      <span className="truncate">
+                        {tx.categoryName}
+                        {potCategory && ` › ${potCategory.name}`}
+                      </span>
                     </>
                   )}
                 </p>
               </div>
               <div className="shrink-0 text-right">
-                <p
-                  className={cn(
-                    "tabular-nums",
-                    tx.amount >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400",
-                  )}
-                >
-                  {tx.amount >= 0 ? "+" : ""}
+                <p className={cn("tabular-nums", tx.amount > 0 && "text-emerald-600 dark:text-emerald-400")}>
+                  {tx.amount > 0 ? "+" : ""}
                   {fc(tx.amount)}
                 </p>
-                {hasLines && (
-                  <p className={cn("max-w-[9rem] truncate text-[11px]", line ? "text-foreground/70" : "text-muted-foreground italic")}>
-                    {label}
-                  </p>
-                )}
+                {hasLines && <p className="max-w-[9rem] truncate text-xs text-muted-foreground">{label}</p>}
               </div>
             </li>
           );
         })}
       </ul>
-      <p className="px-1 text-xs text-muted-foreground">
-        {transactions.length > SHOWN && `${t("pots.detail.showingOf", { total: transactions.length })} `}
-        <Link href={`/transactions?pot=${pot.id}`} className="text-primary hover:underline">
-          {t("pots.detail.viewFullList")}
-        </Link>
-        .
-      </p>
+      {transactions.length > shown && (
+        <Button variant="ghost" size="sm" className="w-full" onClick={() => setShown(shown + STEP)}>
+          {t("pots.tx.showMore", { count: transactions.length - shown })}
+        </Button>
+      )}
     </div>
   );
 }
