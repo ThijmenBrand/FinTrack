@@ -10,13 +10,13 @@ const SPARK =
 // Shared control styling for every auth form. text-base below sm: iOS Safari
 // zooms the page on focus when an input's font-size is under 16px.
 export const authInputClass =
-  "flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-10 sm:text-sm";
+  "flex h-11 w-full rounded-md border border-input bg-raised/60 px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-10 sm:text-sm";
 
 export const authButtonClass =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-medium text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl gloss px-4 text-base font-medium transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50";
 
 export const authSecondaryButtonClass =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-input bg-background px-5 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 sm:w-auto";
+  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-input bg-raised/60 px-5 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 sm:w-auto";
 
 export function AuthHeading({
   title,
@@ -27,7 +27,7 @@ export function AuthHeading({
 }) {
   return (
     <div className="space-y-2">
-      <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+      <h1 className="page-title text-foreground sm:text-4xl">
         {title}
       </h1>
       {subtitle && <p className="text-muted-foreground">{subtitle}</p>}
@@ -46,7 +46,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
     <div className="grid lg:min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="flex flex-col px-5 py-8 sm:px-12 sm:py-10 lg:px-16">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl gloss">
             <Landmark className="h-5 w-5" />
           </div>
           <span className="text-lg font-semibold tracking-tight text-foreground">

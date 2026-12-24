@@ -109,7 +109,7 @@ export function RecurringLineForm({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("budgets.subLines.namePlaceholder")}
-            className="bg-background"
+            className="bg-raised/60"
             autoFocus
           />
         </Field>
@@ -129,13 +129,13 @@ export function RecurringLineForm({
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="bg-background pl-7 tabular-nums"
+                className="bg-raised/60 pl-7 tabular-nums"
               />
             </div>
           </Field>
           <Field id={`${ids}-freq`} label={t("recurring.form.frequency")}>
             <Select value={frequency} onValueChange={setFrequency}>
-              <SelectTrigger id={`${ids}-freq`} className="bg-background">
+              <SelectTrigger id={`${ids}-freq`} className="bg-raised/60">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -158,7 +158,7 @@ export function RecurringLineForm({
               min={min}
               value={next}
               onChange={(e) => setNext(e.target.value)}
-              className="bg-background tabular-nums"
+              className="bg-raised/60 tabular-nums"
             />
           </Field>
         </div>

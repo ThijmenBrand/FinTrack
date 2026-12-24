@@ -145,7 +145,7 @@ export function PullToRefresh() {
         opacity: Math.min(pull / THRESHOLD, 1),
       }}
     >
-      <div className="mt-2 rounded-full bg-background p-2 shadow-md">
+      <div className="mt-2 glass-pop rounded-full border p-2">
         <RefreshCw
           className={cn(
             "h-5 w-5 text-muted-foreground",

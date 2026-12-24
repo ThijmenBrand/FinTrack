@@ -47,7 +47,7 @@ export function LearnedRuleNotice() {
   return (
     <div
       role="status"
-      className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-lg border bg-card p-3 shadow-lg md:bottom-6"
+      className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md glass-pop rounded-xl border p-3 md:bottom-6"
     >
       <div className="flex items-center gap-3">
         <Repeat className="h-4 w-4 shrink-0 text-primary" />

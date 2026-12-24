@@ -79,9 +79,9 @@ export function PasskeySetupScreen() {
       />
 
       <div className="relative w-full max-w-sm">
-        <div className="rounded-2xl border bg-card p-8 shadow-xl ring-1 ring-black/[0.04] dark:ring-white/[0.04]">
+        <div className="glass rounded-xl border p-8 ring-1 ring-black/[0.04] dark:ring-white/[0.04]">
           <div className="mb-7 flex flex-col items-center gap-3 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md shadow-primary/25 ring-1 ring-inset ring-white/15">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl gloss ring-1 ring-inset ring-white/15">
               <Landmark className="h-7 w-7" />
             </div>
             <div className="space-y-1.5">
@@ -109,7 +109,7 @@ export function PasskeySetupScreen() {
               type="button"
               onClick={handleRegister}
               disabled={registering}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-[background-color,transform] hover:bg-primary/90 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg gloss px-4 text-sm font-medium transition-[background-color,transform] hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50"
             >
               {registering ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

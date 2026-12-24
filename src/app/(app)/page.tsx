@@ -74,7 +74,7 @@ function DashboardHeader({
     // Phones put the budgets link beside the large title, where a native app
     // keeps its one header action; wider screens keep it on the bottom edge.
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:items-end">
-      <h1 className="text-3xl font-bold tracking-tight md:text-2xl">{t("dashboard.title")}</h1>
+      <h1 className="page-title">{t("dashboard.title")}</h1>
       <p className="col-span-2 row-start-2 text-sm text-muted-foreground md:col-span-1">
         {plural(daysLeft, "dashboard.periodLine.one", "dashboard.periodLine.other", {
           label: formatFinancialMonthLabel(now, startDay, intlLocale),

@@ -37,10 +37,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             with no positioned ancestor of their own (sr-only labels, mostly).
             Without it they're placed against the page, escape main's scroll
             clip, and the long ones stretch the document into a second scroll. */}
-        <main className="relative min-w-0 flex-1 overflow-y-auto bg-background">
+        <main className="relative min-w-0 flex-1 overflow-y-auto">
           {/* Mobile clears the status bar on top and the tab bar below; the
               installed PWA draws edge to edge, so both insets matter there. */}
-          <div className="mx-auto max-w-7xl px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:p-6 md:pb-6 lg:p-8">
+          <div className="mx-auto max-w-7xl px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:p-6 md:pb-6 lg:p-8">
             {children}
           </div>
         </main>

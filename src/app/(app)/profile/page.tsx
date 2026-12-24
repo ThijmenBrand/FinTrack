@@ -54,7 +54,7 @@ export default function ProfilePage() {
       <div className="space-y-1">
         {/* Matches the settings layout's heading, down to the weight — the two
             pages are the same surface reached from two places. */}
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="page-title">
           {t("profile.title")}
         </h1>
         <p className="text-sm text-muted-foreground">{t("profile.subtitle")}</p>

@@ -93,7 +93,7 @@ export function SettingsPanel({
 }) {
   const { t } = useI18n();
   return (
-    <section className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
+    <section className="overflow-hidden glass rounded-xl border text-card-foreground">
       {title && (
         <div className="flex items-start justify-between gap-4 border-b bg-muted/70 px-5 py-3.5">
           <div className="flex min-w-0 items-start gap-2.5">

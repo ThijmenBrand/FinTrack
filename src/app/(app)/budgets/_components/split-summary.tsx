@@ -82,7 +82,7 @@ export function SplitSummary({
 
           <div className="mt-4 space-y-2.5">
             <div
-              className={`${GRID} text-[10px] uppercase tracking-wider text-muted-foreground`}
+              className={`${GRID} text-[11px] text-muted-foreground [&>*]:first-letter:uppercase`}
             >
               <span />
               <span />

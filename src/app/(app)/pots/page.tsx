@@ -100,7 +100,7 @@ function PotsPageInner() {
     <div className="space-y-6">
       <header className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("pots.title")}</h1>
+          <h1 className="page-title">{t("pots.title")}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {pots.length === 0
               ? t("pots.emptySubtitle")

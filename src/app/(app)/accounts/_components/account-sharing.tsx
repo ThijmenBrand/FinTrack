@@ -206,7 +206,7 @@ export function AccountSharingSection({ accountId }: { accountId: string }) {
               setError("");
               setSentTo("");
             }}
-            className="bg-background"
+            className="bg-raised/60"
           />
         </div>
 

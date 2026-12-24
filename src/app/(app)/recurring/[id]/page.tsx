@@ -22,7 +22,7 @@ import { LogoEditor } from "../_components/logo-editor";
 
 // Same reading column as the list page this one is opened from.
 const PAGE = "mx-auto max-w-4xl";
-const DT = "text-[10px] uppercase tracking-[0.08em] text-muted-foreground";
+const DT = "text-[11px] text-muted-foreground";
 
 export default function RecurringDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -96,9 +96,9 @@ export default function RecurringDetailPage() {
               color={plan.categoryColor || (incoming ? "#10b981" : "#94a3b8")}
               className="h-11 w-11 text-lg"
             />
-            <h1 className="truncate text-3xl font-semibold tracking-tight">{plan.description}</h1>
+            <h1 className="truncate page-title">{plan.description}</h1>
             {!plan.isActive && (
-              <span className="shrink-0 rounded border px-2 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="shrink-0 rounded border px-2 py-px text-[11px] font-medium text-muted-foreground">
                 {t("recurring.paused")}
               </span>
             )}

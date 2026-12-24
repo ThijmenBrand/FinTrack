@@ -733,7 +733,7 @@ function TransactionsPage() {
     return days.map(({ day, rows }) => (
       <section key={day} aria-label={day ? formatDate(day) : undefined}>
         {day && (
-          <h3 className="sticky top-[calc(env(safe-area-inset-top)+2.75rem)] z-10 border-b bg-muted/85 px-4 py-1.5 text-[13px] font-semibold text-muted-foreground backdrop-blur-md">
+          <h3 className="sticky top-[calc(env(safe-area-inset-top)+2.75rem)] z-10 border-b bg-popover px-4 py-1.5 text-[13px] font-semibold text-muted-foreground backdrop-blur-xl">
             {formatDayHeading(day, now, intlLocale, {
               today: t("tx.day.today"),
               yesterday: t("tx.day.yesterday"),
@@ -764,7 +764,7 @@ function TransactionsPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">{t("tx.title")}</h1>
+            <h1 className="page-title">{t("tx.title")}</h1>
             <p className="text-muted-foreground">{t("tx.simple.subtitle")}</p>
             <div className="mt-2 md:hidden">
               <BudgetScopeSelect variant="header" />
@@ -845,7 +845,7 @@ function TransactionsPage() {
           below the title instead of crushing the subtitle. */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1 md:min-w-64">
-          <h1 className="text-3xl font-bold tracking-tight">{t("tx.title")}</h1>
+          <h1 className="page-title">{t("tx.title")}</h1>
           <p className="hidden text-muted-foreground md:block">{t("tx.subtitle")}</p>
           {/* Phones have no sidebar to hold the scope selector. */}
           <div className="mt-2 md:hidden">

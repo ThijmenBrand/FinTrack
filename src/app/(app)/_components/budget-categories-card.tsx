@@ -264,7 +264,7 @@ export function BudgetCategoriesCard({
         {data.unbudgetedItems.length > 0 && (
           <div className="mt-1 border-t pt-3 pb-3 sm:mt-3 sm:pb-0">
             <div className="flex items-baseline justify-between gap-2 px-4">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 {t("dashboard.budgetCard.notBudgeted")}
               </span>
               <span className="text-sm font-semibold tabular-nums">

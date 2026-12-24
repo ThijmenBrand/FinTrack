@@ -156,7 +156,7 @@ export function TransactionsTable({
   return (
     // overflow-clip, not -hidden: hidden makes this box a scroll container,
     // which pins the phone list's sticky day headings to it instead of <main>.
-    <div className="overflow-clip rounded-xl border bg-card text-card-foreground shadow-sm">
+    <div className="overflow-clip glass rounded-xl border text-card-foreground">
       {/* Toolbar */}
       <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
         {/* No "0 transactions" while the count is still on its way. */}

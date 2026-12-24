@@ -156,7 +156,7 @@ export default function InviteFlow() {
         <p className="text-sm text-muted-foreground">{t("auth.loading")}</p>
       ) : !invite ? (
         <div className="space-y-6">
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+          <h1 className="page-title text-foreground">
             {t("auth.inviteTitle")}
           </h1>
           <p className="text-muted-foreground">{t("auth.inviteInvalid")}</p>
@@ -191,7 +191,7 @@ export default function InviteFlow() {
           <button
             type="button"
             onClick={() => setStep("account")}
-            className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-8 text-base font-medium text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:bg-primary/90 hover:shadow-xl hover:shadow-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
+            className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl gloss px-8 text-base font-medium transition-all hover:brightness-110 hover:shadow-xl hover:shadow-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
           >
             {t("auth.inviteGetStarted")}
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -200,7 +200,7 @@ export default function InviteFlow() {
       ) : step === "mode" ? (
         <div className="space-y-6">
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+            <h1 className="page-title text-foreground">
               {t("auth.modeTitle")}
             </h1>
             <p className="text-muted-foreground">{t("auth.modeSubtitle")}</p>
@@ -245,7 +245,7 @@ export default function InviteFlow() {
       ) : step === "bank" ? (
         <form onSubmit={createFirstAccount} className="space-y-5">
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+            <h1 className="page-title text-foreground">
               {t("auth.firstAccountTitle")}
             </h1>
             <p className="text-muted-foreground">{t("auth.firstAccountSubtitle")}</p>
@@ -340,7 +340,7 @@ export default function InviteFlow() {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+            <h1 className="page-title text-foreground">
               {t("auth.inviteSetUp")}
             </h1>
             <p className="text-muted-foreground">

@@ -32,7 +32,7 @@ export function BackofficeLocaleSelect({ locale }: { locale: Locale }) {
         });
         router.refresh();
       }}
-      className="rounded-md border border-input bg-background px-2 py-1.5 text-sm shadow-sm transition-colors hover:bg-accent"
+      className="rounded-md border border-input bg-raised/60 px-2 py-1.5 text-sm shadow-sm transition-colors hover:bg-accent"
     >
       {LOCALES.map((code) => (
         <option key={code} value={code}>

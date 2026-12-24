@@ -11,7 +11,7 @@ export function TransactionTotals({
   const { t, formatCurrency } = useI18n();
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div className="rounded-lg border bg-card p-3 sm:p-4">
+      <div className="glass rounded-lg border p-3 sm:p-4">
         <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
           <TrendingUp className="h-4 w-4 text-emerald-500" />
           {t("common.income")}
@@ -20,7 +20,7 @@ export function TransactionTotals({
           +{formatCurrency(totals.income)}
         </p>
       </div>
-      <div className="rounded-lg border bg-card p-3 sm:p-4">
+      <div className="glass rounded-lg border p-3 sm:p-4">
         <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
           <TrendingDown className="h-4 w-4 text-red-500" />
           {t("common.expenses")}
@@ -29,7 +29,7 @@ export function TransactionTotals({
           {formatCurrency(totals.expense)}
         </p>
       </div>
-      <div className="rounded-lg border bg-card p-3 sm:p-4">
+      <div className="glass rounded-lg border p-3 sm:p-4">
         <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
           <Equal className="h-4 w-4" />
           {t("tx.totals.netTotal")}

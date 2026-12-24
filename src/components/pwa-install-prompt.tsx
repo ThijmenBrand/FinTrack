@@ -87,7 +87,7 @@ export function PwaInstallPrompt() {
 
   if (installEvent && !suppressed) {
     return (
-      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-lg border bg-card p-4 shadow-lg md:bottom-6">
+      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md glass-pop rounded-xl border p-4 md:bottom-6">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
             <Download className="h-5 w-5" />
@@ -119,7 +119,7 @@ export function PwaInstallPrompt() {
   if (!suppressed && isIos()) {
     const inSafari = isIosSafari();
     return (
-      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-lg border bg-card p-4 shadow-lg md:bottom-6">
+      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md glass-pop rounded-xl border p-4 md:bottom-6">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
             <Share className="h-5 w-5" />

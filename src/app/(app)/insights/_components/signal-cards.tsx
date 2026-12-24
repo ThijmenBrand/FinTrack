@@ -172,7 +172,7 @@ export function SignalCards({
             </div>
           </>
         );
-        const className = `rounded-lg border px-3.5 py-2.5 ${tone.border} max-sm:w-[78%] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-2xl max-sm:bg-card max-sm:p-4 max-sm:shadow-sm ${
+        const className = `glass rounded-lg border px-3.5 py-2.5 ${tone.border} max-sm:w-[78%] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-2xl max-sm:p-4 ${
           signals.length === 1 ? "max-sm:w-full" : ""
         }`;
         return s.onClick ? (
@@ -180,7 +180,7 @@ export function SignalCards({
             key={s.key}
             type="button"
             onClick={s.onClick}
-            className={`${className} text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/50`}
+            className={`${className} text-left transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-raised`}
           >
             {body}
           </button>

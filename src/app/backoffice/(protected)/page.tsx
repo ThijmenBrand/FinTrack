@@ -79,7 +79,7 @@ export default function AdminPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">
+          <h1 className="page-title">
             {t("backoffice.userManagement")}
           </h1>
           <p className="text-muted-foreground">{t("backoffice.userManagementHint")}</p>
@@ -87,14 +87,14 @@ export default function AdminPage() {
         <div className="flex items-center gap-2">
           <Link
             href="/backoffice/audit-logs"
-            className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium shadow-sm hover:bg-accent hover:text-accent-foreground"
+            className="inline-flex items-center gap-2 rounded-md border border-input bg-raised/60 px-4 py-2 text-sm font-medium shadow-sm hover:bg-accent hover:text-accent-foreground"
           >
             <ScrollText className="h-4 w-4" />
             {t("backoffice.auditLogs")}
           </Link>
           <button
             onClick={() => setShowForm(!showForm)}
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-md gloss px-4 py-2 text-sm font-medium hover:brightness-110"
           >
             <UserPlus className="h-4 w-4" />
             {t("backoffice.inviteUser")}

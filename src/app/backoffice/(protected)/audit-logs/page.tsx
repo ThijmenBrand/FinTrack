@@ -159,7 +159,7 @@ export default function AuditLogsPage() {
                   page: 1,
                 }))
               }
-              className="rounded-lg border bg-background px-3 py-1.5 text-sm"
+              className="rounded-lg border bg-raised/60 px-3 py-1.5 text-sm"
             >
               <option value="">{t("backoffice.auditAllUsers")}</option>
               {users.map((u) => (
@@ -180,7 +180,7 @@ export default function AuditLogsPage() {
                   page: 1,
                 }))
               }
-              className="rounded-lg border bg-background px-3 py-1.5 text-sm"
+              className="rounded-lg border bg-raised/60 px-3 py-1.5 text-sm"
               placeholder={t("backoffice.auditFrom")}
             />
             <input
@@ -193,7 +193,7 @@ export default function AuditLogsPage() {
                   page: 1,
                 }))
               }
-              className="rounded-lg border bg-background px-3 py-1.5 text-sm"
+              className="rounded-lg border bg-raised/60 px-3 py-1.5 text-sm"
               placeholder={t("backoffice.auditTo")}
             />
           </div>

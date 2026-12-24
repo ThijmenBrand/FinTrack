@@ -107,7 +107,7 @@ export function InviteUserForm({
             <button
               type="submit"
               disabled={sending}
-              className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90 disabled:opacity-50"
+              className="inline-flex items-center rounded-md gloss px-4 py-2 text-sm font-medium hover:brightness-110 disabled:opacity-50"
             >
               {sending ? t("auth.sending") : t("backoffice.sendInvite")}
             </button>

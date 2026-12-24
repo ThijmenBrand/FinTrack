@@ -345,7 +345,7 @@ export default async function InvestmentsPage() {
 function Header({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="min-w-0 space-y-1">
-      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+      <h1 className="page-title">{title}</h1>
       <p className="max-w-prose text-sm text-muted-foreground">{subtitle}</p>
     </div>
   );

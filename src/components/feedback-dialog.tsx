@@ -40,7 +40,7 @@ export function FeedbackButton({ collapsed }: { collapsed?: boolean }) {
         title={collapsed ? t("feedback.trigger") : undefined}
         aria-label={collapsed ? t("feedback.trigger") : undefined}
         className={cn(
-          "flex h-9 items-center rounded-lg border border-input bg-background/60 text-sm text-muted-foreground transition-colors",
+          "flex h-9 items-center rounded-lg border bg-raised/40 text-sm text-muted-foreground transition-colors",
           "hover:border-ring/50 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           collapsed ? "w-9 justify-center" : "w-full gap-2 px-3"

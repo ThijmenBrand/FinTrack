@@ -119,7 +119,7 @@ export function BudgetPlanDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="bg-popover-solid sm:max-w-md">
         <DialogHeader className="pr-8">
           <DialogTitle>
             {t("budgets.plan.editTitle", { name: plan.name })}
@@ -203,7 +203,7 @@ export function BudgetPlanDialog({
 
         {/* Pinned: the actions stay reachable however long the account list
             runs, which is what pushed Save off screen before. */}
-        <DialogFooter className="sticky bottom-0 z-10 gap-2 border-t bg-background pt-3 sm:justify-between">
+        <DialogFooter className="sticky bottom-0 z-10 gap-2 border-t bg-popover-solid pt-3 sm:justify-between">
           <Button
             type="button"
             variant={confirmingDelete ? "destructive" : "ghost"}

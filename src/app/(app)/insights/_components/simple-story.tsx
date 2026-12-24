@@ -255,7 +255,7 @@ export function SimpleStory({
               <Sentence text={headline.text} strong={headline.strong} />
             </p>
             {income > 0 && (
-              <div className="animate-bar-wipe mt-4 h-3 overflow-hidden rounded-full bg-background">
+              <div className="animate-bar-wipe mt-4 h-3 overflow-hidden rounded-full bg-muted">
                 <div
                   className={`h-full rounded-full bg-linear-to-r ${mood?.bar ?? ""}`}
                   style={{

@@ -23,7 +23,7 @@ import { TONE_TEXT } from "@/app/(app)/budgets/_components/budget-row";
 const ROW_GRID =
   "grid w-full grid-cols-[2rem_minmax(0,1fr)_auto_1rem] items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-muted/50 sm:grid-cols-[2rem_minmax(0,1fr)_auto_auto_1rem]";
 
-const DT = "text-[10px] uppercase tracking-[0.08em] text-muted-foreground";
+const DT = "text-[11px] text-muted-foreground";
 
 export const FREQ_LABEL_KEYS: Record<string, MessageKey> = {
   weekly: "recurring.freq.weekly",
@@ -97,7 +97,7 @@ export function RecurringItem({
           <span className="flex items-center gap-2">
             <span className="truncate text-sm font-medium">{item.description}</span>
             {!item.isActive && (
-              <span className="shrink-0 rounded border px-2 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="shrink-0 rounded border px-2 py-px text-[11px] font-medium text-muted-foreground">
                 {t("recurring.paused")}
               </span>
             )}
@@ -147,7 +147,7 @@ export function RecurringItem({
       </button>
 
       {expanded && (
-        <div className="mb-3 ml-2 mr-2 rounded-lg border bg-card p-4 sm:ml-13">
+        <div className="mb-3 ml-2 mr-2 glass rounded-lg border p-4 sm:ml-13">
           <dl className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))]">
             <div>
               <dt className={DT}>{t("recurring.form.frequency")}</dt>

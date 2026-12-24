@@ -125,7 +125,7 @@ export function BudgetRow({
   if (card) {
     return (
       <li
-        className={`rounded-xl border bg-card px-4 py-3.5 ${pending ? "opacity-60 transition-opacity" : ""}`}
+        className={`glass rounded-xl border px-4 py-3.5 ${pending ? "opacity-60 transition-opacity" : ""}`}
       >
         <div className="flex min-w-0 items-center gap-2">
           <span
@@ -276,7 +276,7 @@ export function BudgetRow({
                   nothing the row above it doesn't already say. */}
               {showSplit && (
                 <div className="space-y-1">
-                  <div className="grid grid-cols-[minmax(0,1fr)_2.75rem_6rem] items-baseline gap-x-3 text-[10px] uppercase tracking-wider sm:grid-cols-[minmax(0,1fr)_2.75rem_6rem_6rem]">
+                  <div className="grid grid-cols-[minmax(0,1fr)_2.75rem_6rem] items-baseline gap-x-3 text-[11px] [&>*]:first-letter:uppercase sm:grid-cols-[minmax(0,1fr)_2.75rem_6rem_6rem]">
                     <span>{t("budgets.split.rowLabel")}</span>
                     <span />
                     <span className="text-right">{t("budgets.split.colBudgeted")}</span>

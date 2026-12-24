@@ -271,7 +271,7 @@ export function BudgetWizard({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="bg-popover-solid sm:max-w-lg">
         <DialogHeader className="pr-8">
           <DialogTitle>{t("budgets.wizard.title")}</DialogTitle>
           <DialogDescription>{t(STEPS[step].description)}</DialogDescription>
@@ -568,7 +568,7 @@ export function BudgetWizard({
           )}
         </div>
 
-        <DialogFooter className="sticky bottom-0 z-10 gap-2 border-t bg-background pt-3 sm:justify-between">
+        <DialogFooter className="sticky bottom-0 z-10 gap-2 border-t bg-popover-solid pt-3 sm:justify-between">
           <Button
             type="button"
             variant="ghost"

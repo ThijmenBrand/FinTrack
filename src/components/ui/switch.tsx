@@ -32,7 +32,7 @@ const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
         "transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
         "focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        checked ? "bg-primary" : "bg-input",
+        checked ? "gloss" : "bg-input shadow-[inset_0_1px_2px_var(--shade-soft)]",
         className,
       )}
       {...props}

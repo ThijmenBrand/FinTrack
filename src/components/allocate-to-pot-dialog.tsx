@@ -113,7 +113,7 @@ export function AllocateToPotDialog({
               className={cn(
                 "flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors",
                 mode === "add"
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "bg-raised text-foreground shadow-md"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -126,7 +126,7 @@ export function AllocateToPotDialog({
               className={cn(
                 "flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
                 mode === "remove"
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "bg-raised text-foreground shadow-md"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >

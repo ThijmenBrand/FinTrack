@@ -32,7 +32,7 @@ function Grid({
   children: React.ReactNode;
 }) {
   return (
-    <div className="hidden overflow-hidden rounded-xl border bg-card sm:block">
+    <div className="hidden overflow-hidden glass rounded-xl border sm:block">
       {/* One row, so `divide-x` is exactly the rule between each pair. */}
       <dl className="grid grid-cols-4 divide-x">{children}</dl>
       <div className="px-5 pb-4">
@@ -68,7 +68,7 @@ function Stat({
 }) {
   return (
     <div className="min-w-0 px-5 py-4">
-      <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
+      <dt className="text-[11px] text-muted-foreground">
         {label}
       </dt>
       <dd
@@ -121,7 +121,7 @@ function Meter({
   return (
     <div className="sm:hidden">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+        <span className="text-[11px] text-muted-foreground">
           {label}
         </span>
         {aside && (

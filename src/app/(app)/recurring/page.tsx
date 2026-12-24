@@ -157,7 +157,7 @@ function RecurringPageContent() {
   const header = (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{t("recurring.title")}</h1>
+        <h1 className="page-title">{t("recurring.title")}</h1>
         <p className="mt-1.5 max-w-prose text-sm text-muted-foreground">
           {t("recurring.subtitlePrefix")}{" "}
           <Link href="/budgets" className="text-primary hover:underline">

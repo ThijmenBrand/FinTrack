@@ -344,7 +344,7 @@ function AllocationIndicator({
       {match ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
       <span className="min-w-0 flex-1">{message}</span>
       {!match && planned > 0 && (
-        <Button type="button" size="sm" variant="outline" className="h-7 bg-background px-2 text-xs" onClick={onMatch}>
+        <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onMatch}>
           {t("pots.budget.matchTotal", { amount: fc(planned) })}
         </Button>
       )}

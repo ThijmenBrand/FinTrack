@@ -61,14 +61,14 @@ function TabContent({
       <span
         className={cn(
           "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200",
-          active && "bg-primary/12",
+          active && "bg-primary/15",
         )}
       >
         <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.25 : 1.75} />
       </span>
       <span
         className={cn(
-          "max-w-full truncate px-0.5 text-[11px] leading-none",
+          "max-w-full truncate text-[10px] leading-tight",
           active ? "font-semibold" : "font-medium",
         )}
       >
@@ -103,7 +103,7 @@ export function BottomNav() {
   return (
     <>
       <nav
-        className="app-chrome fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
+        className="app-chrome glass-pop bg-popover/85 fixed inset-x-3 bottom-[max(0.75rem,calc(env(safe-area-inset-bottom)-0.5rem))] z-50 rounded-3xl border md:hidden"
         style={{ viewTransitionName: "app-bottom-nav" }}
       >
         <div className="flex h-16 w-full px-1">
@@ -149,7 +149,7 @@ export function BottomNav() {
       </nav>
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent className="max-h-[92dvh] bg-muted dark:bg-background">
+        <SheetContent className="max-h-[92dvh]">
           <SheetHeader className="px-4 pb-1">
             <SheetTitle className="text-2xl font-bold tracking-tight">{t("nav.more")}</SheetTitle>
             <SheetDescription className="sr-only">
@@ -161,7 +161,7 @@ export function BottomNav() {
               <Link
                 href="/profile"
                 onClick={close}
-                className="flex items-center gap-4 rounded-2xl border bg-card p-4 transition-colors active:bg-muted"
+                className="flex items-center gap-4 glass rounded-2xl border p-4 transition-colors active:bg-muted"
               >
                 <UserAvatar
                   name={user.displayName}
@@ -180,7 +180,7 @@ export function BottomNav() {
               </Link>
             )}
 
-            <div className="divide-y overflow-hidden rounded-2xl border bg-card">
+            <div className="divide-y overflow-hidden glass rounded-2xl border">
               {[
                 ...moreItems,
                 { labelKey: "nav.settings" as const, href: "/settings", icon: Settings },
@@ -207,10 +207,10 @@ export function BottomNav() {
             </div>
 
             <fieldset>
-              <legend className="mb-2 px-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <legend className="mb-2 px-4 text-xs font-medium text-muted-foreground">
                 {t("theme.label")}
               </legend>
-              <div className="grid grid-cols-4 gap-1 rounded-2xl border bg-card p-1">
+              <div className="grid grid-cols-4 gap-1 glass rounded-2xl border p-1">
                 {THEMES.map((option) => {
                   const selected = mounted && theme === option.value;
                   return (
@@ -222,7 +222,7 @@ export function BottomNav() {
                       className={cn(
                         "flex h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors",
                         selected
-                          ? "bg-primary/10 text-primary"
+                          ? "bg-raised text-primary shadow-md"
                           : "text-muted-foreground active:bg-muted",
                       )}
                     >
@@ -236,7 +236,7 @@ export function BottomNav() {
               </div>
             </fieldset>
 
-            <div className="overflow-hidden rounded-2xl border bg-card">
+            <div className="overflow-hidden glass rounded-2xl border">
               <button
                 type="button"
                 onClick={logout}

@@ -634,7 +634,7 @@ export default function InsightsPage() {
       <div className="space-y-6">
         <div className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">{t("insights.title")}</h1>
+            <h1 className="page-title">{t("insights.title")}</h1>
             <p className="text-sm text-muted-foreground">
               {t("insights.planBudget", { name: selectedPlan.name })}
             </p>
@@ -681,7 +681,7 @@ export default function InsightsPage() {
           the two lines of the title. */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{t("insights.title")}</h1>
+          <h1 className="page-title">{t("insights.title")}</h1>
           <p className="text-sm text-muted-foreground">
             {usingFinancialMonth && (preset === "this_month" || preset === "last_month") && (
               <>
@@ -737,7 +737,7 @@ export default function InsightsPage() {
                   className={`h-9 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     active
                       ? "border-foreground bg-foreground text-background"
-                      : "bg-card text-foreground/80 active:bg-muted"
+                      : "bg-raised/60 text-foreground/80 active:bg-muted"
                   }`}
                 >
                   {t(o.labelKey)}
@@ -788,7 +788,7 @@ export default function InsightsPage() {
               className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${
                 compareActive
                   ? "border-foreground bg-foreground text-background"
-                  : "bg-card text-foreground/80 hover:bg-muted active:bg-muted"
+                  : "bg-raised/60 text-foreground/80 hover:bg-muted active:bg-muted"
               }`}
             >
               <ArrowLeftRight className="h-4 w-4" />

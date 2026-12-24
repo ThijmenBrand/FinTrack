@@ -4,6 +4,6 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   // Every auth page renders inside AuthShell, which owns its own full-height
-  // layout — this wrapper only sets the page background.
-  return <div className="bg-background">{children}</div>;
+  // layout; the page background (aurora included) comes from <body>.
+  return children;
 }

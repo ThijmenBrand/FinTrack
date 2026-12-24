@@ -433,7 +433,7 @@ export function TransactionSearchBar({
       {showSuggestions && suggestions.length > 0 && (
         <div
           ref={suggestionsRef}
-          className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-md overflow-hidden"
+          className="absolute z-50 mt-1 w-full glass-pop rounded-md border overflow-hidden"
         >
           <div className="max-h-64 overflow-y-auto p-1">
             {suggestions.map((s, i) => (

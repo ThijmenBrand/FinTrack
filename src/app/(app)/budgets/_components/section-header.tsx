@@ -36,7 +36,7 @@ export function SectionHeader({
     // rule the list already draws, which keeps the card one surface instead of
     // striping it.
     <Tag className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
-      <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <span className="flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
         {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
         {label}
       </span>

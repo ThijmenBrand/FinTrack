@@ -131,7 +131,7 @@ export function CreatePotDialog({ open, onOpenChange, categories, onCreated }: C
             </section>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-background pt-3 sm:px-6 sm:pb-4">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3 sm:px-6 sm:pb-4">
             <p
               className={
                 error

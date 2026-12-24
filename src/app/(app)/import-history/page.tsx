@@ -38,7 +38,7 @@ export default function ImportHistoryPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+        <h1 className="page-title flex items-center gap-2">
           <History className="h-6 w-6" />
           {t("importHistory.title")}
         </h1>

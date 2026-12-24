@@ -675,7 +675,7 @@ function BudgetEditPageInner() {
 
       {/* The plan's arithmetic, in the unit being typed. It moves as you type,
           which is the whole reason the changes are drafted rather than sent. */}
-      <div className="grid grid-cols-3 divide-x overflow-hidden rounded-xl border bg-card">
+      <div className="grid grid-cols-3 divide-x overflow-hidden glass rounded-xl border">
         <Figure
           label={t("budgets.stat.income")}
           value={formatCurrency(units.toDisplay(incomeMonthly))}
@@ -976,7 +976,7 @@ function Figure({
 }) {
   return (
     <div className="min-w-0 px-4 py-3.5 sm:px-5">
-      <p className="truncate text-[11px] uppercase tracking-wider text-muted-foreground">
+      <p className="truncate text-[11px] text-muted-foreground">
         {label}
       </p>
       <p

@@ -190,7 +190,7 @@ export function OnboardingTour() {
       )}
 
       <div
-        className="absolute rounded-xl border bg-background p-5 shadow-2xl"
+        className="absolute glass-pop rounded-xl border p-5"
         style={cardStyle}
       >
         <p className="text-xs font-medium text-muted-foreground">
@@ -220,7 +220,7 @@ export function OnboardingTour() {
             <button
               type="button"
               onClick={() => go(idx + 1)}
-              className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90"
+              className="inline-flex h-9 items-center rounded-md gloss px-4 text-sm font-medium transition-colors hover:brightness-110"
             >
               {last ? t("common.done") : t("common.next")}
             </button>

@@ -65,7 +65,7 @@ export function BalanceHistoryCard() {
 
   if (isLoading) {
     return (
-      <div className="rounded-xl border bg-card p-5 shadow-sm">
+      <div className="glass rounded-xl border p-5">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="mt-4 h-[160px] w-full" />
       </div>
@@ -78,7 +78,7 @@ export function BalanceHistoryCard() {
   return (
     <section
       aria-labelledby="balance-history-title"
-      className="rounded-xl border bg-card text-card-foreground shadow-sm"
+      className="glass rounded-xl border text-card-foreground"
     >
       <div className="flex items-start justify-between gap-3 px-5 pt-4">
         <div className="min-w-0">
@@ -483,7 +483,7 @@ function Legend({
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               on
-                ? "bg-background text-foreground hover:bg-muted"
+                ? "bg-raised text-foreground shadow-sm hover:bg-muted"
                 : "border-dashed text-muted-foreground hover:text-foreground",
             )}
           >

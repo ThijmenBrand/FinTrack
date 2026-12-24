@@ -137,7 +137,7 @@ export function TransactionsPageSkeleton() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{t("tx.title")}</h1>
+          <h1 className="page-title">{t("tx.title")}</h1>
           <p className="text-muted-foreground">{t("tx.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -151,7 +151,7 @@ export function TransactionsPageSkeleton() {
       {/* The filter bar's shell: same min height as the real input. */}
       <Skeleton className="min-h-[40px] w-full rounded-md" />
 
-      <div className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
+      <div className="overflow-hidden glass rounded-xl border text-card-foreground">
         <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
           <Skeleton className="h-4 w-28" />
           <Skeleton className="hidden h-9 w-[130px] sm:block" />
