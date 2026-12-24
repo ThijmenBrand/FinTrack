@@ -34,7 +34,10 @@ import {
   getMonthMoneyMath,
   monthIncomeTotal,
   monthPotSpendTotal,
+  visiblePots,
 } from "@/lib/month-money";
+import { getPeriodProgress, getPreviousFinancialMonth } from "@/lib/financial-month";
+import { cumulativeSpend } from "@/lib/spending-pace";
 import { classifyOnTrack } from "@/lib/on-track";
 import { accountScopeFilter } from "@/lib/budget-plan";
 import { formatCurrency, toIsoDate } from "@/lib/utils";
@@ -324,6 +327,108 @@ export async function getMonthSummary(
     accountCount: accountBalances.filter(isCashAccount).length,
     monthIncome,
     monthExpenses: (Number(monthExpense[0]?.total) || 0) + potExpense,
+  };
+}
+
+/**
+ * What was spent by the end of each day of a period. Same rows and same rules
+ * as `getMonthSummary`'s Spent, so the last day always equals that tile.
+ */
+async function getCumulativeSpend(
+  userId: string,
+  from: string,
+  to: string,
+  scopeAccountIds: string[] | undefined,
+) {
+  const accountIds = await getFundedAccountIds(userId, scopeAccountIds, from, to);
+  const accountFilter = accountIds?.length
+    ? inArray(transactions.accountId, accountIds)
+    : undefined;
+  const [expenses, pots] = await Promise.all([
+    db
+      .select({
+        date: transactions.date,
+        total: sql<number>`sum(${effectiveExpenseAmount()})`,
+      })
+      .from(transactions)
+      .where(
+        and(
+          visibleTransactions(userId),
+          eq(transactions.type, "expense"),
+          isNull(transactions.groupId),
+          excludeSplitParents(),
+          gte(transactions.date, from),
+          lte(transactions.date, to),
+          accountFilter,
+        ),
+      )
+      .groupBy(transactions.date),
+    db
+      .select({
+        potId: transactionGroups.id,
+        date: transactions.date,
+        net: sql<number>`sum(${transactions.amount})`,
+      })
+      .from(transactionGroups)
+      .innerJoin(transactions, eq(transactions.groupId, transactionGroups.id))
+      .where(
+        and(
+          visiblePots(userId),
+          sql`${transactions.type} != 'internal_transfer'`,
+          excludeSplitParents(),
+          gte(transactions.date, from),
+          lte(transactions.date, to),
+          accountFilter,
+        ),
+      )
+      .groupBy(transactionGroups.id, transactions.date),
+  ]);
+  return cumulativeSpend(from, to, expenses, pots);
+}
+
+/**
+ * This period's running total next to the previous one's, day for day. The
+ * comparison is the same day of both periods: rent lands on the same day in
+ * each, so an early fixed cost doesn't read as overspending the way it does
+ * against a straight line.
+ */
+export async function getSpendingPace(
+  userId: string,
+  startDay: number = 1,
+  scopeAccountIds?: string[],
+) {
+  const now = new Date();
+  const { from, to, elapsedDays, totalDays } = getPeriodProgress(now, startDay);
+  const prev = getPreviousFinancialMonth(now, startDay);
+  const [current, previous] = await Promise.all([
+    getCumulativeSpend(userId, from, to, scopeAccountIds),
+    getCumulativeSpend(userId, prev.from, prev.to, scopeAccountIds),
+  ]);
+
+  const previousTotal = previous[previous.length - 1];
+  // Drawn on this period's dates. Its last day carries the full total, so a
+  // longer previous period doesn't lose the days that have no counterpart.
+  const previousAligned = current.map((_, i) =>
+    i === totalDays - 1 ? previousTotal : previous[Math.min(i, previous.length - 1)],
+  );
+  const spentByNow = current[elapsedDays - 1];
+  // Usually today. Transactions already booked for later days are in the Spent
+  // tile, so the line runs on to them rather than disagreeing with it.
+  const lastChange = current.findIndex((v) => v === current[current.length - 1]);
+  const drawnDays = Math.max(elapsedDays, lastChange + 1);
+
+  const dateAt = (i: number) => {
+    const d = new Date(`${from}T00:00:00`);
+    d.setDate(d.getDate() + i);
+    return toIsoDate(d);
+  };
+  return {
+    current: current.slice(0, drawnDays).map((value, i) => ({ date: dateAt(i), value })),
+    previous: previousAligned.map((value, i) => ({ date: dateAt(i), value })),
+    today: dateAt(elapsedDays - 1),
+    spentByNow,
+    previousByNow: previousAligned[elapsedDays - 1],
+    previousTotal,
   };
 }
 
@@ -736,15 +841,11 @@ export async function getMonthCommitments(
 }
 
 /**
- * Top spending categories across ALL accounts this period, each with a
- * per-budget split (via the transaction's account) so a shared category shows
- * which budget the money actually left.
- */
-/**
  * Top spending categories this period. `accountIds` narrows it to one budget's
  * accounts — under a budget scope the card must not rank spending from budgets
  * that aren't on screen. Undefined keeps it cross-budget, with the per-budget
- * split line that makes it readable.
+ * split line that makes it readable. Each row also carries what the category
+ * had cost by the same day of the previous period.
  */
 export async function getTopCategories(
   userId: string,
@@ -752,8 +853,16 @@ export async function getTopCategories(
   accountIds?: string[],
 ) {
   const { monthStart, monthEnd } = getDateRanges(startDay);
+  const now = new Date();
+  const prev = getPreviousFinancialMonth(now, startDay);
+  const { elapsedDays, totalDays } = getPeriodProgress(now, startDay);
+  const prevDay = new Date(`${prev.from}T00:00:00`);
+  prevDay.setDate(prevDay.getDate() + elapsedDays - 1);
+  // On the last day compare whole periods; never run past the previous one.
+  const prevTo =
+    elapsedDays === totalDays || toIsoDate(prevDay) > prev.to ? prev.to : toIsoDate(prevDay);
 
-  const [rows, plans] = await Promise.all([
+  const spendingBetween = (from: string, to: string) =>
     db
       .select({
         categoryId: categories.id,
@@ -775,14 +884,23 @@ export async function getTopCategories(
           sql`COALESCE(${categories.kind}, 'expense') != 'transfer'`,
           sql`${transactions.groupId} IS NULL`,
           excludeSplitParents(),
-          gte(transactions.date, monthStart),
-          lte(transactions.date, monthEnd),
+          gte(transactions.date, from),
+          lte(transactions.date, to),
           accountScopeFilter(accountIds),
         ),
       )
-      .groupBy(transactions.categoryId, categories.id, accounts.budgetId),
+      .groupBy(transactions.categoryId, categories.id, accounts.budgetId);
+
+  const [rows, prevRows, plans] = await Promise.all([
+    spendingBetween(monthStart, monthEnd),
+    spendingBetween(prev.from, prevTo),
     getUserPlans(userId),
   ]);
+  const previousBy = new Map<string, number>();
+  for (const r of prevRows) {
+    const key = r.categoryId ?? "";
+    previousBy.set(key, (previousBy.get(key) ?? 0) + (Number(r.total) || 0));
+  }
 
   const { t } = await getI18n();
   const planNameById = new Map(plans.map((p) => [p.id, p.name]));
@@ -816,6 +934,8 @@ export async function getTopCategories(
     // Scoped to one budget: every row is that budget's, so the split line
     // would repeat its name five times.
     planCount: accountIds ? 1 : plans.length,
+    /** False on a first period: "€80 more than nothing" compares to no data. */
+    hasPrevious: prevRows.length > 0,
     categories: Array.from(byCategory.values())
       .sort((a, b) => b.total - a.total)
       .slice(0, 5)
@@ -824,6 +944,7 @@ export async function getTopCategories(
         name: c.name,
         color: c.color,
         total: c.total,
+        previousTotal: previousBy.get(c.categoryId ?? "") ?? 0,
         byBudget: Array.from(c.byBudget.entries())
           .map(([budgetName, total]) => ({ budgetName, total }))
           .sort((a, b) => b.total - a.total),

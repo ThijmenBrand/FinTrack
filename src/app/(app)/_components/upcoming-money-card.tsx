@@ -26,7 +26,7 @@ const VISIBLE_ROWS = 7;
 // Date gutter, name + meta, amount. On a phone the gutter is a calendar tile —
 // day over month — the way a native agenda list marks its rows.
 const ROW =
-  "grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 sm:grid-cols-[4.75rem_minmax(0,1fr)_auto] sm:items-baseline sm:py-2";
+  "grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:items-baseline sm:py-2";
 
 function DateTile({ event, i18n }: { event: UpcomingMoneyEvent; i18n: I18n }) {
   const [y, m, d] = event.date.split("-").map(Number);
@@ -236,7 +236,7 @@ export async function UpcomingMoneyCard({
       <CardContent className="pb-4">
         {/* What the rows below add up to, in the same shape the recurring page
             states a month in: the net first, then the two sides of it. */}
-        <div className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b pb-3 max-sm:grid max-sm:grid-cols-2 sm:mb-3">
+        <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b pb-3 max-sm:grid max-sm:grid-cols-2 sm:mb-3">
           <div className="flex items-baseline gap-2 max-sm:col-span-2">
             <span
               className={`text-lg font-semibold tabular-nums max-sm:text-2xl max-sm:font-bold max-sm:tracking-tight ${

@@ -66,12 +66,14 @@ export function BudgetCategoriesCard({
 
   const planLabel = selectedPlan
     ? [
-        t(
-          selectedPlan.isMain
-            ? "dashboard.budgetCard.planMain"
-            : "dashboard.budgetCard.planOther",
-          { name: selectedPlan.name },
-        ),
+        !selectedPlan.isMain && /budget/i.test(selectedPlan.name)
+          ? selectedPlan.name // "House budget budget" helps nobody
+          : t(
+              selectedPlan.isMain
+                ? "dashboard.budgetCard.planMain"
+                : "dashboard.budgetCard.planOther",
+              { name: selectedPlan.name },
+            ),
         selectedPlan.ownerName ? t("sharing.sharedBy", { name: selectedPlan.ownerName }) : null,
       ]
         .filter(Boolean)

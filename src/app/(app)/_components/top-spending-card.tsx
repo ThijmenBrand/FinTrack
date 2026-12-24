@@ -26,7 +26,7 @@ export async function TopSpendingCard({
   /** The budget scope's accounts; undefined under "All budgets". */
   accountIds?: string[];
 }) {
-  const [{ planCount, categories: topCategories }, { t, formatCurrency, intlLocale }] =
+  const [{ planCount, hasPrevious, categories: topCategories }, { t, formatCurrency, intlLocale }] =
     await Promise.all([getTopCategories(userId, startDay, accountIds), getI18n()]);
 
   const monthLabel = formatFinancialMonthLabel(new Date(), startDay, intlLocale);
@@ -65,6 +65,14 @@ export async function TopSpendingCard({
             {(() => {
               const max = topCategories[0]?.total || 1;
               return topCategories.map((cat) => {
+                const diff = cat.total - cat.previousTotal;
+                const change = !hasPrevious
+                  ? null
+                  : Math.abs(diff) < 0.005
+                    ? t("dashboard.topSpending.same")
+                    : t(diff > 0 ? "dashboard.topSpending.more" : "dashboard.topSpending.less", {
+                        amount: formatCurrency(Math.abs(diff)),
+                      });
                 const rowContent = (
                   <>
                     <span
@@ -89,6 +97,14 @@ export async function TopSpendingCard({
                           {formatCurrency(cat.total)}
                         </span>
                       </div>
+                      {change && (
+                        <p
+                          className="truncate text-xs text-muted-foreground tabular-nums"
+                          title={t("dashboard.topSpending.compareHint")}
+                        >
+                          {change}
+                        </p>
+                      )}
                       {showSplit && (
                         <p className="truncate text-xs text-muted-foreground tabular-nums">
                           {cat.byBudget

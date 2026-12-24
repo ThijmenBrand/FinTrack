@@ -9,6 +9,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { getPotBudgets } from "../_lib/dashboard-queries";
 import { PotBudgetsList } from "./pot-budgets-list";
+import { MorePotsLink, VISIBLE_POTS } from "./more-pots-link";
 import { getI18n } from "@/lib/i18n/server";
 
 /**
@@ -33,8 +34,9 @@ export async function PotBudgetsCard({ userId }: { userId: string }) {
             : plural(pots.length, "dashboard.potBudgets.count.one", "dashboard.potBudgets.count.other")}
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <PotBudgetsList pots={pots} />
+      <CardContent className="@container">
+        <PotBudgetsList pots={pots.slice(0, VISIBLE_POTS)} />
+        <MorePotsLink hidden={pots.length - VISIBLE_POTS} plural={plural} />
       </CardContent>
     </Card>
   );

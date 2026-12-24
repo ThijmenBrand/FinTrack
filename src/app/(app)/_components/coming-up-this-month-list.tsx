@@ -43,7 +43,7 @@ export function ComingUpThisMonthList({
         <div className="mb-4 rounded-md bg-muted/50 px-3 py-2 text-xs">
           <span className="text-muted-foreground">{t("dashboard.comingUp.afterEvents")} </span>
           <span
-            className={`font-semibold tabular-nums ${
+            className={`whitespace-nowrap font-semibold tabular-nums ${
               freeToSpendAfterSpikes < 0
                 ? "text-red-600 dark:text-red-400"
                 : "text-foreground"
@@ -58,7 +58,7 @@ export function ComingUpThisMonthList({
         </div>
       )}
 
-      <div className="space-y-2 max-md:space-y-0">
+      <div className="grid grid-cols-1 gap-2 max-md:gap-0 @2xl:grid-cols-2">
         {spikes.map((spike) => {
           const statusStyles = {
             fits: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-400",

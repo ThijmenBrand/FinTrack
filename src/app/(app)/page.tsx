@@ -25,6 +25,10 @@ import {
   TopSpendingCardSkeleton,
 } from "./_components/top-spending-card";
 import {
+  SpendingPaceCard,
+  SpendingPaceCardSkeleton,
+} from "./_components/spending-pace-card";
+import {
   AccountsCard,
   AccountsCardSkeleton,
 } from "./_components/accounts-card";
@@ -51,6 +55,14 @@ import {
 import { BudgetScopeSelect } from "@/components/budget-scope-select";
 import { getI18n } from "@/lib/i18n/server";
 import type { I18n } from "@/lib/i18n/translate";
+
+/**
+ * A wide card and a narrow one, or one card across when its neighbour has
+ * nothing to show. grid-cols-1 is minmax(0,1fr): the implicit mobile column is
+ * `auto`, which let a wide budget row stretch the card past the screen.
+ */
+const ROW =
+  "grid grid-cols-1 gap-4 lg:has-[>:nth-child(2)]:grid-cols-[minmax(0,1fr)_22rem]";
 
 /** Period line above the cards — the only place the dates are spelled out. */
 function DashboardHeader({
@@ -194,69 +206,75 @@ export default async function DashboardPage({
         />
       </Suspense>
 
-      {/* Budgets carry the page, so they get the wide column; the side cards
-          are all glanceable and keep their fixed width. */}
-      {/* grid-cols-1 is minmax(0,1fr): the implicit mobile column is `auto`,
-          which let a wide budget row stretch the card past the screen. */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <div className="space-y-4">
-          <Suspense fallback={<BudgetCategoriesSkeleton />}>
-            <BudgetCategories userId={userId} startDay={startDay} planId={scopedPlanId} />
-          </Suspense>
-          {/* What the budget card can't know: the money already promised to
-              bills and salaries that haven't moved yet. Simple mode drops it
-              along with the other extras. */}
-          {!prefs.simpleMode && (
-            <Suspense fallback={<UpcomingMoneyCardSkeleton />}>
-              <UpcomingMoneyCard
-                userId={userId}
-                startDay={startDay}
-                accountIds={scopedAccountIds.length > 0 ? scopedAccountIds : undefined}
-              />
-            </Suspense>
-          )}
-        </div>
+      {/* Rows, not two independent columns: with a column each, the glanceable
+          cards outgrew the budgets and left the middle of the page empty.
+          Each row answers one question and ends where its neighbour ends. */}
 
-        <div className="space-y-4">
-          <Suspense fallback={<AccountsCardSkeleton />}>
-            <AccountsCard userId={userId} />
+      {/* What is left, and what is still coming for it. Simple mode drops
+          everything but budgets and balances. */}
+      <div className={ROW}>
+        <Suspense fallback={<BudgetCategoriesSkeleton />}>
+          <BudgetCategories userId={userId} startDay={startDay} planId={scopedPlanId} />
+        </Suspense>
+        {!prefs.simpleMode && (
+          <Suspense fallback={<UpcomingMoneyCardSkeleton />}>
+            <UpcomingMoneyCard
+              userId={userId}
+              startDay={startDay}
+              accountIds={scopedAccountIds.length > 0 ? scopedAccountIds : undefined}
+            />
           </Suspense>
-          {/* Cash, then what cash was turned into. Outside the simple-mode
-              guard on purpose: the card renders nothing until the user has
-              made an investment account, so it is opted into rather than
-              clutter to hide. */}
-          <Suspense fallback={<InvestmentsCardSkeleton />}>
-            <InvestmentsCard userId={userId} />
-          </Suspense>
-          {/* Simple mode: balances and budgets only — the extra glanceable
-              cards are exactly the clutter it exists to remove. */}
-          {!prefs.simpleMode && (
-            <>
-              <Suspense fallback={<ComingUpThisMonthCardSkeleton />}>
-                <ComingUpThisMonthCard
-                  userId={planUserId}
-                  startDay={planStartDay}
-                  accountIds={scopedPlanAccountIds}
-                />
-              </Suspense>
-              <Suspense fallback={<TopSpendingCardSkeleton />}>
-                <TopSpendingCard
-                  userId={userId}
-                  startDay={startDay}
-                  accountIds={scopedAccountIds.length > 0 ? scopedAccountIds : undefined}
-                />
-              </Suspense>
-              <Suspense fallback={<SavingTowardCardSkeleton />}>
-                <SavingTowardCard userId={userId} startDay={startDay} />
-              </Suspense>
-              {/* After Saving toward: the same pots, once their date has come. */}
-              <Suspense fallback={<PotBudgetsCardSkeleton />}>
-                <PotBudgetsCard userId={userId} />
-              </Suspense>
-            </>
-          )}
-        </div>
+        )}
       </div>
+
+      {/* Is this a normal period, and where did it go? */}
+      {!prefs.simpleMode && (
+        <div className={ROW}>
+          <Suspense fallback={<SpendingPaceCardSkeleton />}>
+            <SpendingPaceCard userId={userId} startDay={startDay} accountIds={accountIds} />
+          </Suspense>
+          <Suspense fallback={<TopSpendingCardSkeleton />}>
+            <TopSpendingCard
+              userId={userId}
+              startDay={startDay}
+              accountIds={scopedAccountIds.length > 0 ? scopedAccountIds : undefined}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {/* Cash, then what cash was turned into. Investments shows in simple mode
+          too: it renders nothing until the user has made an investment
+          account, so it is opted into rather than clutter to hide. */}
+      <div className={ROW}>
+        <Suspense fallback={<AccountsCardSkeleton />}>
+          <AccountsCard userId={userId} />
+        </Suspense>
+        <Suspense fallback={<InvestmentsCardSkeleton />}>
+          <InvestmentsCard userId={userId} />
+        </Suspense>
+      </div>
+
+      {/* The pots, by where they are in their life: due this period, being
+          saved for, being spent. Each hides when it has nothing to show, and
+          the rest share the width. */}
+      {!prefs.simpleMode && (
+        <div className="grid grid-cols-1 gap-4 empty:hidden lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+          <Suspense fallback={<ComingUpThisMonthCardSkeleton />}>
+            <ComingUpThisMonthCard
+              userId={planUserId}
+              startDay={planStartDay}
+              accountIds={scopedPlanAccountIds}
+            />
+          </Suspense>
+          <Suspense fallback={<SavingTowardCardSkeleton />}>
+            <SavingTowardCard userId={userId} startDay={startDay} />
+          </Suspense>
+          <Suspense fallback={<PotBudgetsCardSkeleton />}>
+            <PotBudgetsCard userId={userId} />
+          </Suspense>
+        </div>
+      )}
     </div>
   );
 }

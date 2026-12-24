@@ -1,8 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { PeriodSummarySkeleton } from "./_components/period-summary";
 import { BudgetCategoriesSkeleton } from "./_components/budget-categories";
-import { TopSpendingCardSkeleton } from "./_components/top-spending-card";
-import { AccountsCardSkeleton } from "./_components/accounts-card";
+import { UpcomingMoneyCardSkeleton } from "./_components/upcoming-money-card";
 
 export default function DashboardLoading() {
   return (
@@ -12,12 +11,9 @@ export default function DashboardLoading() {
         <Skeleton className="mt-1.5 h-4 w-72" />
       </div>
       <PeriodSummarySkeleton />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <BudgetCategoriesSkeleton />
-        <div className="space-y-4">
-          <AccountsCardSkeleton />
-          <TopSpendingCardSkeleton />
-        </div>
+        <UpcomingMoneyCardSkeleton />
       </div>
     </div>
   );

@@ -15,7 +15,7 @@ export function PotBudgetsList({ pots }: { pots: DashboardPotBudget[] }) {
 
   return (
     <>
-      <ul className="space-y-3 max-md:space-y-0">
+      <ul className="grid grid-cols-1 gap-3 max-md:gap-0 @2xl:grid-cols-2">
         {pots.map((pot) => (
           <li key={pot.id}>
             <button

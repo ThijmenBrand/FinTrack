@@ -61,7 +61,7 @@ export async function AccountsCard({ userId }: { userId: string }) {
           )}
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="@container">
         {accountBalances.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Landmark className="h-12 w-12 text-muted-foreground/30 mb-4" />
@@ -85,25 +85,26 @@ export async function AccountsCard({ userId }: { userId: string }) {
                 color: colorFor(s.id),
               }))}
               showPoints={false}
-              height={180}
+              height={200}
               ariaLabel={t("dashboard.accounts.chartLabel")}
               emptyMessage={t("dashboard.accounts.noHistory")}
             />
-            {/* Phones: a plain list with hairlines, not a box per account
-                inside the card's own box. */}
-            <div className="space-y-2 max-md:space-y-0">
+            {/* In columns where they fit, so six accounts don't make this the
+                tallest card on the page. Phones: a plain list with hairlines,
+                not a box per account inside the card's own box. */}
+            <div className="grid grid-cols-1 gap-2 max-md:gap-0 @xl:grid-cols-2 @4xl:grid-cols-3">
             {accountBalances.map((account) => (
               <Link
                 key={account.id}
                 href="/accounts"
-                className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-muted/50 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:border-border/60 max-md:px-0 max-md:last:border-b-0 max-md:active:bg-muted/40"
+                className="flex min-w-0 items-center justify-between rounded-lg border px-3 py-2 transition-colors hover:bg-muted/50 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:border-border/60 max-md:px-0 max-md:py-3 max-md:last:border-b-0 max-md:active:bg-muted/40"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     className="h-2 w-2 shrink-0 rounded-full"
                     style={{ background: colorFor(account.id) }}
                   />
-                  <BankLogo bank={account.bank} size={36} />
+                  <BankLogo bank={account.bank} size={32} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <p className="font-medium text-sm truncate">

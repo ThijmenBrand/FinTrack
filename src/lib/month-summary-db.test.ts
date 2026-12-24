@@ -11,7 +11,7 @@ import { setupTestDb } from "./test-db";
 
 const testDb = await setupTestDb("month-summary");
 
-const { getMonthSummary, getAccountBalances } = await import(
+const { getMonthSummary, getSpendingPace, getAccountBalances } = await import(
   "@/app/(app)/_lib/dashboard-queries"
 );
 const { getMonthMoneyMath } = await import("@/lib/month-money");
@@ -245,6 +245,27 @@ describe("getMonthSummary", () => {
 
     expect(r.monthIncome).toBe(0);
     expect(r.totalBalance).toBe(0);
+  });
+});
+
+describe("getSpendingPace", () => {
+  it("ends on exactly what the Spent tile says, pots and refunds included", async () => {
+    await db.insert(transactionGroups).values({ id: "pot-1", userId: ME, name: "Trip" });
+    const expenseId = await tx(-300);
+    const refundId = await tx(120, { type: "reimbursement" });
+    await db
+      .insert(reimbursementLinks)
+      .values({ id: "rl-1", reimbursementId: refundId, expenseId });
+    await tx(-500, { groupId: "pot-1" });
+    await tx(200, { type: "income", groupId: "pot-1" });
+    await tx(-40, { accountId: "acc-savings" });
+
+    for (const scope of [undefined, ["acc-mine"]]) {
+      const pace = await getSpendingPace(ME, 1, scope);
+      const { monthExpenses } = await getMonthSummary(ME, 1, scope);
+      expect(pace.current.at(-1)!.value).toBe(monthExpenses);
+      expect(pace.previousTotal).toBe(0);
+    }
   });
 });
 
