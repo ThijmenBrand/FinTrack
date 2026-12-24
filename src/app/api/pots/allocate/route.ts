@@ -5,7 +5,6 @@ import { transactionGroups } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { logDataEvent, getRequestMeta } from "@/lib/audit";
-import { invalidateWrappedForUserAndPeers } from "@/lib/wrapped/invalidate";
 
 // POST /api/pots/allocate — increment fundedAmount on a targeted pot.
 // Body: { potId: string; amount: number }
@@ -81,8 +80,6 @@ export async function POST(request: NextRequest) {
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });
-
-    await invalidateWrappedForUserAndPeers(userId);
 
     return NextResponse.json({ success: true, fundedAmount: nextFunded });
   }, "Failed to allocate to pot");
