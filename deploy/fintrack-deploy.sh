@@ -7,7 +7,7 @@
 set -Eeuo pipefail
 CONF=/etc/fintrack-deploy.env
 API=http://127.0.0.1:8000/api/v1
-STATE_DIR=/opt/fintrack
+STATE_DIR=/var/lib/fintrack-deploy
 DB=/srv/fintrack/data/finance.db
 BACKUP_DIR=/var/backups/fintrack
 APP_UID=1000
@@ -29,6 +29,12 @@ api() {
     -K <(printf 'header = "Authorization: Bearer %s"\n' "$COOLIFY_TOKEN") \
     -H 'Content-Type: application/json' -H 'Accept: application/json' "$@"
 }
+# Carry the rollback image over from before the move to Coolify.
+install -d -m 700 "$STATE_DIR"
+if [[ ! -e "$STATE_DIR/.previous-image" && -e /opt/fintrack/.previous-image ]]; then
+  cp /opt/fintrack/.previous-image "$STATE_DIR/.previous-image"
+fi
+
 containers() { docker ps -q --filter "name=^$1-$APP_UUID"; }   # containers app|worker
 current_image() {
   local id; id="$(containers app | head -n 1)"

@@ -8,8 +8,14 @@
 #     every variable to BOTH services, so never add BANK_KEK or
 #     BANK_SYNC_KEK_FILE there: the app refuses to start when it can see the key.
 #   - Domain: service "app", https://<domain>:3000 (3000 = container port).
-#   - Turn auto-deploy off; only that script should start deploys (it backs up
-#     the database first).
+#   - Turn Coolify's own Auto Deploy off. A push to main still deploys, through
+#     GitHub Actions and that script, which backs up the database first.
+#
+# Bank key, once on the server (back it up offline, apart from database backups;
+# losing it means every user has to set bank sync up again):
+#   install -d -m 700 /srv/fintrack/secrets
+#   openssl rand -base64 32 > /srv/fintrack/secrets/bank_kek
+#   chown 1000:1000 /srv/fintrack/secrets/bank_kek && chmod 400 /srv/fintrack/secrets/bank_kek
 #
 # Never run a second set of containers on this data directory.
 

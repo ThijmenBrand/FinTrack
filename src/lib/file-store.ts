@@ -8,12 +8,12 @@ import { Readable } from "node:stream";
  * Private file storage on local disk — avatars, transaction attachments and
  * recurring-plan logos.
  *
- * Replaces Vercel Blob. Keys keep the exact shape Blob used
- * (`avatars/<id>-<random>.webp`, `attachments/<id>-<random>.<ext>`), so rows
- * written before the move still resolve once the files are copied across.
+ * Keys look like `avatars/<id>-<random>.webp` and
+ * `attachments/<id>-<random>.<ext>`; database rows hold them, so don't change
+ * the shape.
  *
  * Nothing here is served directly: every read goes through an authenticated
- * route that checks ownership first, exactly as with the private Blob store.
+ * route that checks ownership first.
  * Callers still validate keys against their own allowlist regex
  * (`isAvatarPathname` / `isAttachmentPathname`); `resolveKey` below is a
  * second, independent guard against path traversal.
@@ -48,7 +48,7 @@ const CONTENT_TYPES: Record<string, string> = {
 /**
  * Store bytes under `<prefix>/<name>-<random>.<ext>` and return the key.
  *
- * The random suffix keeps the old Blob semantics: a key's bytes never change,
+ * The random suffix means a key's bytes never change,
  * so the read routes can keep their `immutable` cache headers. Written to a
  * temp file and renamed, so a reader never sees half a file.
  */

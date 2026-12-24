@@ -26,7 +26,7 @@ const ALREADY_APPLIED = /duplicate column name|already exists/i;
  *
  * Two reasons. First, that migrator sends every pending statement as ONE
  * non-transactional batch and only then has the ledger rows land, so a batch
- * that dies partway — Turso stream timeout, two Vercel builds racing the same
+ * that dies partway — Turso stream timeout, two processes racing the same
  * DB — leaves DDL committed with no ledger row, and every later deploy re-runs
  * its `ALTER TABLE … ADD <col>` and hard-fails with "duplicate column name".
  * Here each migration is stamped as soon as its own statements are through, so

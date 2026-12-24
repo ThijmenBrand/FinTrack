@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { putFile } from "@/lib/file-store";
-// ponytail: sharp is pinned to ^0.34.5 for the same reason the avatar route
-// documents — Turbopack builds on Vercel don't ship 0.35.x's libvips .so.
 import sharp from "sharp";
 import { and, asc, count, eq } from "drizzle-orm";
 import { db } from "@/db";

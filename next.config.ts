@@ -4,7 +4,7 @@ import { SENTRY_TUNNEL_ROUTE } from "./src/lib/sentry-tunnel";
 
 const nextConfig: NextConfig = {
   // Self-contained server bundle (server.js + only the node_modules it needs)
-  // for the Docker image. Vercel ignores this setting.
+  // for the Docker image.
   output: "standalone",
   serverExternalPackages: ["@libsql/client"],
   async headers() {
