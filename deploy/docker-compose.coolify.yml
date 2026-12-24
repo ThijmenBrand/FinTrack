@@ -1,0 +1,61 @@
+# FinTrack as a Coolify "Docker Compose" application: app + bank-sync worker,
+# both from the one image GitHub Actions built (nothing is built on the server).
+#
+# In Coolify:
+#   - IMAGE is set, pinned by digest, by deploy/fintrack-deploy.sh on the server,
+#     which GitHub Actions calls over SSH. Coolify itself is only on the tailnet.
+#   - The other values from app.env go in Environment Variables. Coolify may hand
+#     every variable to BOTH services, so never add BANK_KEK or
+#     BANK_SYNC_KEK_FILE there: the app refuses to start when it can see the key.
+#   - Domain: service "app", https://<domain>:3000 (3000 = container port).
+#   - Turn auto-deploy off; only that script should start deploys (it backs up
+#     the database first).
+#
+# Never run a second set of containers on this data directory.
+
+services:
+  app:
+    image: ${IMAGE:?set by fintrack-deploy}
+    # No ports: Coolify's proxy reaches the container over the Docker network.
+    expose:
+      - "3000"
+    volumes:
+      - /srv/fintrack/data:/app/data        # SQLite: local disk only, never NFS/SMB
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000  # image optimisation cache
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    # Healthcheck comes from the Dockerfile. No key mount here, on purpose.
+
+  # The only process that can decrypt bank keys.
+  worker:
+    image: ${IMAGE:?set by fintrack-deploy}
+    command: ["node", "dist/worker.mjs"]
+    depends_on:
+      app:
+        condition: service_healthy          # app applies migrations on start
+    volumes:
+      - /srv/fintrack/data:/app/data        # same SQLite file (WAL mode)
+      # The worker's default key path, so no variable has to name it.
+      - /srv/fintrack/secrets/bank_kek:/run/secrets/bank_kek:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    stop_grace_period: 30s                  # finishes in-flight jobs within 25 s
+    healthcheck:
+      # Heartbeat file touched every 30 s; older than 90 s means stuck.
+      test: ["CMD", "node", "-e", "const s=require('fs').statSync('/tmp/worker-alive');process.exit(Date.now()-s.mtimeMs<90000?0:1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
