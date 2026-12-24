@@ -1928,7 +1928,7 @@ export const nl: Record<MessageKey, string> = {
   "categorize.trigger": "Categoriseren",
   "categorize.potCategoryHint": "Alleen in {pot}",
   "categorize.potLines.label": "Budgetregel in {pot}",
-  "categorize.potLines.needCategory": "Kies eerst een categorie; de regel valt daaronder.",
+  "categorize.potLines.needCategory": "Kies een regel en daarna de categorie waar die onder valt.",
   "categorize.title": "Categorie instellen",
   "categorize.applyToAll": "Toepassen op alle overeenkomende transacties",
   "categorize.applyToAllHint": "Maakt ook een regel voor toekomstige CSV-imports",

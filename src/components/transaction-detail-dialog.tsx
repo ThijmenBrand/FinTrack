@@ -319,6 +319,7 @@ export function TransactionDetailDialog({
               <SplitBadge className="text-xs" />
             ) : (
               <CategorizePopover
+                inDialog
                 transactionId={tx.id}
                 transactionDescription={tx.name || tx.description}
                 transactionText={{ name: tx.name, description: tx.description }}
@@ -606,6 +607,7 @@ function UndoneCounterpartRow({ leg }: { leg: UndoneCounterpart }) {
           })}
         </p>
         <CategorizePopover
+          inDialog
           transactionId={leg.id}
           transactionDescription={leg.description}
           currentCategoryId={null}

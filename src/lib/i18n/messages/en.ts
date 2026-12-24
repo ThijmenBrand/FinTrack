@@ -1948,7 +1948,7 @@ export const en = {
   "categorize.trigger": "Categorize",
   "categorize.potCategoryHint": "Only in {pot}",
   "categorize.potLines.label": "Budget line in {pot}",
-  "categorize.potLines.needCategory": "Pick a category first; the line is filed under it.",
+  "categorize.potLines.needCategory": "Pick a line, then the category it goes under.",
   "categorize.title": "Set Category",
   "categorize.applyToAll": "Apply to all matching transactions",
   "categorize.applyToAllHint": "Creates a rule for future CSV imports too",

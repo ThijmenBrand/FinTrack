@@ -234,8 +234,9 @@ export function CategoryPicker({
   /** Adds a "No category" row — shown even with nothing selected when `placeholder` is set. */
   onClear?: () => void;
   /**
-   * Off where a pick is written straight away: the new category's id comes
-   * back before its POST lands, and a write racing it would point at nothing.
+   * Off where a pick is written straight away from a dropdown: the new
+   * category's id comes back before its POST lands, and a write racing it
+   * would point at nothing. (`inline` waits for the POST, so it can create.)
    */
   allowCreate?: boolean;
   disabled?: boolean;
@@ -249,7 +250,7 @@ export function CategoryPicker({
   /** Account these rows belong to — created categories land in its owner's space. */
   accountId?: string;
   /** The list itself in place of a trigger — see SearchCreatePicker. */
-  inline?: boolean;
+  inline?: boolean | "compact";
 }) {
   const { t } = useI18n();
   const createCategory = useCreateCategory(accountId);
@@ -385,16 +386,25 @@ export function CategoryPicker({
       clearWhenEmpty={!!placeholder}
       creating={createCategory.isPending}
       extraCreates={pot?.onCreate ? potCreates : undefined}
-      onCreate={allowCreate ? (name) => {
+      onCreate={allowCreate ? async (name) => {
         // The id is ours, so the picker can close on the new category right
         // away; the hook drops the row from the list again if the POST fails,
         // which leaves anything holding this id back on "no category".
         const id = crypto.randomUUID();
         // ponytail: default grey + no icon; recolor in settings if it matters.
-        createCategory.mutate(
-          { id, name, color: DEFAULT_COLOR, icon: null },
-          { },
-        );
+        const category = { id, name, color: DEFAULT_COLOR, icon: null };
+        if (inline) {
+          // An inline pick files its row at once, so the category has to exist
+          // first. On a failure the typed name stays put for another try.
+          try {
+            await createCategory.mutateAsync(category);
+          } catch (err) {
+            console.error("Failed to create category:", err);
+            return null;
+          }
+        } else {
+          createCategory.mutate(category);
+        }
         return CATEGORY + id;
       } : undefined}
       labels={{
@@ -406,7 +416,7 @@ export function CategoryPicker({
       renderLeading={(row) =>
         // A finger-sized list has room for the icon the transaction rows show,
         // which is what the eye goes looking for; the dot stays for sub-lines.
-        inline && !row.sub ? (
+        inline === true && !row.sub ? (
           <CategoryIcon icon={row.icon ?? null} color={row.color} size="sm" className="h-7 w-7" />
         ) : (
           <Swatch color={row.color} sub={row.sub} plan={row.plan} pot={row.pot} />
