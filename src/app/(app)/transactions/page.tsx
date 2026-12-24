@@ -41,7 +41,7 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useAccountCategories, useCategories } from "@/hooks/use-categories";
 import { usePots, useDeletePot, useAddToPot, useRemoveFromPot, useCreatePot } from "@/hooks/use-pots";
 import { useBulkTagTransactions, useCreateTag, useVisibleTags } from "@/hooks/use-tags";
-import { linkedExpensesQuery, useLiveTransaction, useTransactions, usePendingTransactions, useDeleteTransaction, useDetectTransfers, useDeleteReimbursement, useBulkCategorizeTransactions, useBulkDeleteTransactions, useUnsplitTransaction } from "@/hooks/use-transactions";
+import { linkedExpensesQuery, useTransactions, usePendingTransactions, useDeleteTransaction, useDetectTransfers, useDeleteReimbursement, useBulkCategorizeTransactions, useBulkDeleteTransactions, useUnsplitTransaction } from "@/hooks/use-transactions";
 import { usePreferences } from "@/hooks/use-preferences";
 import { useBudgetScope } from "@/hooks/use-budget-scope";
 import { BudgetScopeSelect } from "@/components/budget-scope-select";
@@ -352,10 +352,6 @@ function TransactionsPage() {
   }, [pots, txData?.potTotals]);
   const filteredPot =
     potFilter !== "all" ? potsInRange.find((item) => item.pot.id === potFilter) : undefined;
-
-  // The open detail dialog follows categorize/link mutations, whichever list
-  // the row came from; it falls back to the snapshot once the row left them.
-  const liveSelectedTransaction = useLiveTransaction(selectedTransaction);
 
   // Sync pagination from query response
   useResetOnChange(txData?.pagination, () => {
@@ -728,7 +724,8 @@ function TransactionsPage() {
       onOpen={setSelectedTransaction}
       onContextMenu={handleContextMenu}
       onShowExpense={handleShowExpense}
-      onFilterPot={handleFilterPot}
+      // Someone else's pot is not one of yours to narrow the list to.
+      onFilterPot={ownsAccount(tx.accountId) ? handleFilterPot : undefined}
     />
   );
   const renderList = (layout: RowLayout) => (
@@ -833,7 +830,7 @@ function TransactionsPage() {
         />
 
         <TransactionDetailDialog
-          transaction={liveSelectedTransaction}
+          transaction={selectedTransaction}
           onOpenChange={(open) => { if (!open) setSelectedTransaction(null); }}
         />
       </div>
@@ -1057,7 +1054,12 @@ function TransactionsPage() {
               accountId: accountFilter !== "all" ? accountFilter : undefined,
               dateFrom: dateFrom || undefined,
               dateTo: dateTo || undefined,
-              excludeTypes: preferences?.hideInternalTransfers ? ["internal_transfer"] : undefined,
+              // The pots' totals leave out transfers exactly when the list does.
+              excludeTypes: queryExcludeTypes.includes("internal_transfer")
+                ? ["internal_transfer"]
+                : undefined,
+              // A period typed in the search scopes those totals too.
+              periodOf: txData?.search?.ranges.length ? search : undefined,
             }}
             renderRow={(tx, layout, date) => renderRow(tx, layout, date, true)}
             onSelect={handleFilterPot}
@@ -1175,7 +1177,7 @@ function TransactionsPage() {
 
       {/* Transaction Detail Modal */}
       <TransactionDetailDialog
-        transaction={liveSelectedTransaction}
+        transaction={selectedTransaction}
         onOpenChange={(open) => {
           if (!open) {
             setSelectedTransaction(null);

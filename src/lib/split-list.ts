@@ -26,9 +26,15 @@ export function parentHasChildInCategories(categoryIds: string[]): SQL {
  * stays one row (its parent) as long as none of its parts is in a pot; once
  * one is, the parent would overlap that pot, so the parts outside it are
  * listed on their own instead.
+ *
+ * "Every pot" is every pot of `userId`'s: one on an account shared with them
+ * is its owner's, has no place of its own on their screen, and leaves its rows
+ * to be listed like any other.
  */
-export function outsideEveryPot(): SQL {
-  return sql`(${transactions.groupId} IS NULL AND CASE
+export function outsideEveryPot(userId: string): SQL {
+  return sql`(CASE
+    WHEN "transactions"."user_id" <> ${userId} THEN ${transactions.parentTransactionId} IS NULL
+    WHEN ${transactions.groupId} IS NOT NULL THEN 0
     WHEN ${transactions.parentTransactionId} IS NOT NULL THEN EXISTS (
       SELECT 1 FROM transactions s
       WHERE s.parent_transaction_id = ${transactions.parentTransactionId}

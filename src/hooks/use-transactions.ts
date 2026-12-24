@@ -28,6 +28,8 @@ interface TransactionFilters {
   sortBy?: string;
   sortOrder?: string;
   search?: string;
+  /** A search of which only the typed period ("last week") narrows the rows. */
+  periodOf?: string;
   accountId?: string;
   groupId?: string;
   categoryIds?: string[];
@@ -53,17 +55,19 @@ interface TransactionsResponse {
   totals?: { income: number; expense: number; transfers: number; reimbursements: number; net: number };
 }
 
+/** What every cached read of rows has, a full list or not. */
+type RowsResponse = Pick<TransactionsResponse, "data">;
+
 export function useTransactions(filters: TransactionFilters) {
   const params = new URLSearchParams();
   if (filters.page) params.set("page", String(filters.page));
   if (filters.limit) params.set("limit", String(filters.limit));
   if (filters.sortBy) params.set("sortBy", filters.sortBy);
   if (filters.sortOrder) params.set("sortOrder", filters.sortOrder);
-  if (filters.search) {
-    params.set("search", filters.search);
-    // "Yesterday" is counted from here, not from the server's clock.
-    params.set("today", toIsoDate(new Date()));
-  }
+  if (filters.search) params.set("search", filters.search);
+  if (filters.periodOf) params.set("periodOf", filters.periodOf);
+  // "Yesterday" is counted from here, not from the server's clock.
+  if (filters.search || filters.periodOf) params.set("today", toIsoDate(new Date()));
   if (filters.accountId) params.set("accountId", filters.accountId);
   if (filters.groupId) params.set("groupId", filters.groupId);
   filters.categoryIds?.forEach((id) => params.append("categoryId", id));
@@ -87,14 +91,26 @@ export function useTransactions(filters: TransactionFilters) {
 }
 
 /**
- * The freshest copy of a row any list holds, so a dialog opened from a row
- * follows the writes made in it. Several lists can be on screen at once (one
- * per pot), and a split part lives inside its parent, so this looks through
- * the cache rather than at one list. Falls back to the row as it was opened.
+ * The freshest copy of a row, so a dialog opened from a row follows the writes
+ * made in it. Several lists can be on screen at once (one per pot), and a split
+ * part lives inside its parent, so this looks through the cache rather than at
+ * one list. No list has to hold the row at all: some pages keep their own
+ * copies, and a write can take it out of a filtered list. So it is also a read
+ * of its own, which starts from the row as it was opened and only goes to the
+ * server once a write has made that stale.
  */
 export function useLiveTransaction(snapshot: Transaction | null): Transaction | null {
   const qc = useQueryClient();
   const id = snapshot?.id;
+  useQuery({
+    queryKey: ["transactions", "row", id],
+    queryFn: () => apiFetch<RowsResponse>(`/api/transactions?id=${id}`),
+    enabled: !!id,
+    staleTime: Infinity,
+    initialData: snapshot ? { data: [snapshot] } : undefined,
+    // Older than anything a list has fetched.
+    initialDataUpdatedAt: 0,
+  });
   const subscribe = useCallback(
     (onChange: () => void) => qc.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
     [qc],
@@ -105,9 +121,9 @@ export function useLiveTransaction(snapshot: Transaction | null): Transaction | 
     let foundAt = -1;
     for (const query of qc.getQueryCache().findAll({ queryKey: ["transactions"] })) {
       if (query.state.dataUpdatedAt <= foundAt) continue;
-      const rows = (query.state.data as TransactionsResponse | undefined)?.data;
-      // A list is keyed by its filters; the prefix also holds other reads.
-      if (!Array.isArray(rows) || typeof query.queryKey[1] !== "object") continue;
+      const rows = (query.state.data as RowsResponse | undefined)?.data;
+      // The prefix also holds reads that are not lists of rows.
+      if (!Array.isArray(rows)) continue;
       const row =
         rows.find((r) => r.id === id) ??
         rows.flatMap((r) => r.splits ?? []).find((r) => r.id === id);
@@ -124,16 +140,20 @@ export function useLiveTransaction(snapshot: Transaction | null): Transaction | 
 /** A repayment, with the part of it that counts towards the expense asked about. */
 export type Repayment = Transaction & { share: number };
 
+const withShares = (r: RowsResponse) =>
+  r.data.map((p): Repayment => ({ ...p, share: p.amount / (p.repaidExpenseCount || 1) }));
+
 /** Who paid an expense back, and how much of each payment counts towards it. */
 export function useRepayments(expense: Transaction | null, enabled = true) {
   return useQuery({
-    queryKey: ["transaction-reimbursements", expense?.id],
+    // Under "transactions", like the expenses below: any write to a repayment,
+    // deleting it included, changes what this says.
+    queryKey: ["transactions", "repayments", expense?.id],
     queryFn: () =>
-      apiFetch<{ data: Transaction[] }>(
+      apiFetch<RowsResponse>(
         `/api/transactions?reimbursesExpenseId=${expense!.id}&limit=50&sortOrder=asc`,
-      ).then((r) =>
-        r.data.map((p): Repayment => ({ ...p, share: p.amount / (p.repaidExpenseCount || 1) })),
       ),
+    select: withShares,
     enabled: enabled && !!expense && expense.reimbursementCount > 0,
   });
 }
@@ -141,7 +161,7 @@ export function useRepayments(expense: Transaction | null, enabled = true) {
 /** The expenses a repayment covers. */
 export function linkedExpensesQuery(repaymentId: string | undefined) {
   return {
-    queryKey: ["transaction-linked-expenses", repaymentId],
+    queryKey: ["transactions", "linked-expenses", repaymentId],
     queryFn: () =>
       apiFetch<{ expenses: ReimbursementDetail[] }>(
         `/api/transactions/reimburse/expenses?reimbursementId=${repaymentId}`,
@@ -316,7 +336,8 @@ export function useCategorizeTransaction() {
         : null;
 
       for (const [key, data] of previous) {
-        if (!data) continue;
+        // Not every read under this prefix is a list of rows.
+        if (!Array.isArray(data?.data)) continue;
         const filters = (key as TransactionsQueryKey)[1] ?? {};
         const isUncategorizedList = filters.uncategorized === true;
 
@@ -483,8 +504,6 @@ export function useReimburseTransaction() {
       apiFetch("/api/transactions/reimburse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["transaction-reimbursements"] });
-      qc.invalidateQueries({ queryKey: ["transaction-linked-expenses"] });
       qc.invalidateQueries({ queryKey: ["budgets"] });
       qc.invalidateQueries({ queryKey: ["insights"] });
     },
@@ -502,8 +521,6 @@ export function useDeleteReimbursement() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["transaction-reimbursements"] });
-      qc.invalidateQueries({ queryKey: ["transaction-linked-expenses"] });
       qc.invalidateQueries({ queryKey: ["budgets"] });
       qc.invalidateQueries({ queryKey: ["insights"] });
     },

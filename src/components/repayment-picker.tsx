@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PickerDialog } from "@/components/picker-dialog";
 import { PickerRow } from "@/components/picker-row";
+import { useAccounts } from "@/hooks/use-accounts";
 import { useReimburseTransaction } from "@/hooks/use-transactions";
 import { apiFetch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/client";
+import { toIsoDate } from "@/lib/utils";
 import type { Transaction } from "@/types/api";
 
 /**
@@ -33,23 +35,34 @@ export function RepaymentPicker({
     return () => clearTimeout(id);
   }, [search]);
 
-  const { data = [], isLoading } = useQuery({
-    // Under "transactions" so a link made here refreshes it too.
-    queryKey: ["transactions", "repayment-candidates", expense.id, debounced],
+  // Any account of your own: people often pay you back on another one than you
+  // paid from. Not those shared with you, whose rows only their owner can link.
+  const { data: accounts } = useAccounts();
+  const ownAccounts = accounts?.filter((a) => a.role === "owner").map((a) => a.id).join(",");
+
+  const { data = [], isPending } = useQuery({
+    // Under "transactions" so a link made here refreshes it too, and so in the
+    // shape every row list there is cached in.
+    queryKey: ["transactions", "repayment-candidates", expense.id, debounced, ownAccounts],
+    enabled: !!ownAccounts,
     queryFn: () => {
-      // No account filter: people often pay you back on another account than
-      // the one you paid from. A repayment can cover several expenses, so
-      // ones that are linked elsewhere stay on offer.
+      // A repayment can cover several expenses, so ones that are linked
+      // elsewhere stay on offer.
       const params = new URLSearchParams({
         limit: "50",
+        accountId: ownAccounts!,
         nearDate: expense.date,
         nearAmount: String(Math.abs(expense.effectiveAmount || expense.amount)),
       });
       params.append("type", "income");
       params.append("type", "reimbursement");
-      if (debounced) params.set("search", debounced);
-      return apiFetch<{ data: Transaction[] }>(`/api/transactions?${params}`).then((r) => r.data);
+      if (debounced) {
+        params.set("search", debounced);
+        params.set("today", toIsoDate(new Date()));
+      }
+      return apiFetch<{ data: Transaction[] }>(`/api/transactions?${params}`);
     },
+    select: (r) => r.data,
   });
   const rows = data.filter((r) => !linkedIds.includes(r.id));
 
@@ -76,7 +89,7 @@ export function RepaymentPicker({
       search={search}
       onSearchChange={setSearch}
       searchPlaceholder={t("repayment.searchPlaceholder")}
-      loading={isLoading}
+      loading={isPending}
       isEmpty={rows.length === 0}
       emptyMessage={t("repayment.empty")}
     >

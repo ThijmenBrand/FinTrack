@@ -365,6 +365,57 @@ describe("GET /api/transactions — the by-pot view", () => {
     expect(kitchen).toMatchObject({ memberCount: 1, totalMemberCount: 1, isPartial: false });
   });
 
+  it("keeps a pot that was only paid into, without counting the transfer as spending", async () => {
+    await testDb.client.execute({
+      sql: `INSERT INTO transaction_groups (id, user_id, name, created_at) VALUES ('savings', ?, 'Savings', ?)`,
+      args: [OWNER, now],
+    });
+    await row("deposit", 200, { group_id: "savings", type: "internal_transfer" });
+    const savings = (b: { potTotals: { groupId: string }[] }) =>
+      b.potTotals.find((p) => p.groupId === "savings");
+    expect(savings(await (await get("noPot=true")).json())).toMatchObject({
+      net: 0,
+      memberCount: 1,
+      totalMemberCount: 1,
+    });
+    // Hidden from the list, so not counted in the pot either.
+    await row("treat", -5, { group_id: "savings" });
+    const hidden = await (await get("noPot=true&excludeType=internal_transfer")).json();
+    expect(savings(hidden)).toMatchObject({ net: -5, memberCount: 1, isPartial: false });
+  });
+
+  it("lists the rows of someone else's pot, which has no panel of its own", async () => {
+    await row("joint", -12, { account_id: "acc-shared", group_id: "pot" });
+    await row("joint-split", -50, { account_id: "acc-shared", is_split_parent: 1 });
+    await row("joint-part", -50, {
+      account_id: "acc-shared",
+      parent_transaction_id: "joint-split",
+      group_id: "pot",
+    });
+    actor = EDITOR;
+    const body = await (await get("noPot=true")).json();
+    expect(ids(body)).toEqual(["joint", "joint-split"]);
+    expect(body.noPotNet).toBe(-62);
+    expect(body.noPotNet).toBe(body.totals.net);
+  });
+
+  it("periodOf scopes a pot's rows to the typed period and ignores the other words", async () => {
+    await row("earlier", -7, { group_id: "pot", date: "2026-03-02" });
+    const all = await (await get("search=march 2026 potted&today=2026-08-20")).json();
+    expect(all.data).toEqual([]);
+    const body = await (await get("groupId=pot&periodOf=march 2026 potted&today=2026-08-20")).json();
+    expect(ids(body)).toEqual(["earlier"]);
+    expect(body.search).toBeNull();
+  });
+
+  it("id returns that one row, a split part included, and never one out of reach", async () => {
+    expect(ids(await (await get("id=mixed-in")).json())).toEqual(["mixed-in"]);
+    const whole = (await (await get("id=whole")).json()).data[0];
+    expect(whole.splits).toHaveLength(2);
+    actor = EDITOR;
+    expect((await (await get("id=loose")).json()).data).toEqual([]);
+  });
+
   it("tells a part listed on its own what the whole payment was", async () => {
     const body = await (await get("groupId=pot")).json();
     const part = body.data.find((r: { id: string }) => r.id === "mixed-in");

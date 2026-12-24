@@ -226,6 +226,8 @@ export interface PotScope {
   accountId?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** The search, when a period was typed in it. */
+  periodOf?: string;
   excludeTypes?: string[];
 }
 
@@ -234,7 +236,7 @@ const PANEL_ROWS = 100;
 
 type RenderRow = (tx: Transaction, layout: RowLayout, date: RowDate) => ReactNode;
 
-/** Every member of one pot in range, split parts on their own, so the rows add up to its net. */
+/** Every member of one pot in range, split parts on their own: transfers aside, what its net adds up. */
 function PotMembers({
   item,
   scope,

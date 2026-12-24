@@ -45,6 +45,7 @@ import { useSubCategories } from "@/hooks/use-budgets";
 import {
   linkedExpensesQuery,
   useDeleteReimbursement,
+  useLiveTransaction,
   useRepayments,
   useUndoTransfer,
   type UndoneCounterpart,
@@ -74,13 +75,15 @@ interface TransactionDetailDialogProps {
 }
 
 export function TransactionDetailDialog({
-  transaction,
+  transaction: opened,
   onOpenChange,
   onCategorized,
   openSplitEditor,
   onFilterByAccount,
 }: TransactionDetailDialogProps) {
   const { t, formatCurrency, formatDate, formatDateTime } = useI18n();
+  // Callers hand over the row as it was when it was clicked.
+  const transaction = useLiveTransaction(opened);
   // Scoped to this transaction's account: on a shared account the row lives in
   // the OWNER's space, and only their category ids are accepted on it.
   const { data: resolvedCategories = [] } = useCategories(transaction?.accountId);
