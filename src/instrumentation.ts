@@ -8,9 +8,8 @@ export async function register() {
     const { assertWebHasNoBankKey } = await import("./lib/bank-sync/process-guard");
     assertWebHasNoBankKey();
 
-    // Self-hosted (Docker): apply pending migrations once at server start,
-    // before the first request is served. On Vercel `pnpm build` still does
-    // this, so the flag is only set in the container.
+    // Apply pending migrations once at server start, before the first request
+    // is served. The flag is only set in the Docker image.
     if (process.env.RUN_MIGRATIONS_ON_START === "1") {
       const { runMigrations } = await import("./db/run-migrations");
       await runMigrations();

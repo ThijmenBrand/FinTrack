@@ -14,7 +14,6 @@ import {
   topLevelPlannedCents,
   userOwnsCategories,
 } from "@/lib/pot-budget-db";
-import { invalidateWrappedForUserAndPeers } from "@/lib/wrapped/invalidate";
 
 // GET /api/pots — list all pots with net amount, transaction count, category info
 export async function GET() {
@@ -145,11 +144,6 @@ export async function POST(request: NextRequest) {
       if (budget) await replacePotBudget(tx, userId, id, budget);
     });
 
-    // Nothing here moves a count, a sum, a type or a date, so the
-    // fingerprint is blind to it — and what it touches is whatever happens
-    // to point at it, which is wider than any one row. Mark the book.
-    await invalidateWrappedForUserAndPeers(userId);
-
     return NextResponse.json({ success: true, id }, { status: 201 });
   }, "Failed to create pot");
 }
@@ -228,8 +222,6 @@ export async function PUT(request: NextRequest) {
     });
     if (rejected) return rejected;
 
-    await invalidateWrappedForUserAndPeers(userId);
-
     return NextResponse.json({ success: true });
   }, "Failed to update pot");
 }
@@ -257,8 +249,6 @@ export async function DELETE(request: NextRequest) {
       // Delete the pot
       await tx.delete(transactionGroups).where(and(eq(transactionGroups.id, id), eq(transactionGroups.userId, userId)));
     });
-
-    await invalidateWrappedForUserAndPeers(userId);
 
     return NextResponse.json({ success: true });
   }, "Failed to delete pot");

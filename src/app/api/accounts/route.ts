@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/api-errors";
 import { db } from "@/db";
+import { runBatch } from "@/db/batch";
 import { accounts, bankAccountLinks, budgetPlans, transactionGroups, transactions } from "@/db/schema";
 import { eq, sum, count, and } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
@@ -370,12 +371,15 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    for (let i = 0; i < orderedIds.length; i++) {
-      await db
-        .update(accounts)
-        .set({ sortOrder: i, updatedAt: new Date().toISOString() })
-        .where(and(eq(accounts.id, orderedIds[i]), eq(accounts.userId, userId)));
-    }
+    const updatedAt = new Date().toISOString();
+    await runBatch(
+      orderedIds.map((id, i) =>
+        db
+          .update(accounts)
+          .set({ sortOrder: i, updatedAt })
+          .where(and(eq(accounts.id, id), eq(accounts.userId, userId))),
+      ),
+    );
 
     return NextResponse.json({ success: true });
   }, "Failed to reorder accounts");

@@ -1,4 +1,6 @@
+import type { BatchItem } from "drizzle-orm/batch";
 import { db as defaultDb } from "@/db";
+import { runBatch } from "@/db/batch";
 import { transactions, categories, accounts } from "@/db/schema";
 import { eq, and, notInArray, inArray, asc, or, isNull, sql } from "drizzle-orm";
 import { visibleAccounts, writableTransactions } from "@/lib/account-access";
@@ -376,7 +378,14 @@ export async function detectTransfers(db: typeof defaultDb, userId: string) {
   // (its real category/type live on the splits), and a child is one slice of
   // a single real-world payment, not a standalone move between accounts.
   const allTx = await db
-    .select()
+    .select({
+      id: transactions.id,
+      userId: transactions.userId,
+      accountId: transactions.accountId,
+      date: transactions.date,
+      amount: transactions.amount,
+      counterpartyIban: transactions.counterpartyIban,
+    })
     .from(transactions)
     .where(
       and(
@@ -400,6 +409,8 @@ export async function detectTransfers(db: typeof defaultDb, userId: string) {
   }
 
   let matchedPairs = 0;
+  // Written together at the end, so both legs of a pair always land as one.
+  const updates: BatchItem<"sqlite">[] = [];
   const alreadyMatched = new Set<string>();
 
   for (const [, group] of byAmount) {
@@ -426,23 +437,24 @@ export async function detectTransfers(db: typeof defaultDb, userId: string) {
           alreadyMatched.add(debit.id);
           alreadyMatched.add(credit.id);
 
-          await db
-            .update(transactions)
-            .set({
-              type: "internal_transfer",
-              categoryId: debitCategoryId,
-              linkedTransactionId: credit.id,
-            })
-            .where(and(eq(transactions.id, debit.id), eq(transactions.userId, debit.userId)));
-
-          await db
-            .update(transactions)
-            .set({
-              type: "internal_transfer",
-              categoryId: creditCategoryId,
-              linkedTransactionId: debit.id,
-            })
-            .where(and(eq(transactions.id, credit.id), eq(transactions.userId, credit.userId)));
+          updates.push(
+            db
+              .update(transactions)
+              .set({
+                type: "internal_transfer",
+                categoryId: debitCategoryId,
+                linkedTransactionId: credit.id,
+              })
+              .where(and(eq(transactions.id, debit.id), eq(transactions.userId, debit.userId))),
+            db
+              .update(transactions)
+              .set({
+                type: "internal_transfer",
+                categoryId: creditCategoryId,
+                linkedTransactionId: debit.id,
+              })
+              .where(and(eq(transactions.id, credit.id), eq(transactions.userId, credit.userId))),
+          );
 
           matchedPairs++;
           break; // Move to next debit
@@ -450,6 +462,8 @@ export async function detectTransfers(db: typeof defaultDb, userId: string) {
       }
     }
   }
+
+  await runBatch(updates, db);
 
   return { matchedPairs, totalTransactionsUpdated: matchedPairs * 2 };
 }

@@ -60,9 +60,6 @@ function getSecret(): string {
 
 export function getBaseURL(): string {
   if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL;
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL)
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return "http://localhost:3000";
 }
 
@@ -84,8 +81,7 @@ export const auth = betterAuth({
   ],
   rateLimit: {
     enabled: true,
-    // In-memory limits reset on every serverless cold start; the database
-    // store makes them real on Vercel.
+    // In-memory limits would reset on every deploy or restart.
     storage: "database",
     window: 60,
     max: 100,

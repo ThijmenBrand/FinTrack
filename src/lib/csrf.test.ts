@@ -13,8 +13,6 @@ describe("validateCsrfOrigin", () => {
   beforeEach(() => {
     // Make the trusted-origin set deterministic regardless of the shell env.
     vi.stubEnv("BETTER_AUTH_URL", "");
-    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
-    vi.stubEnv("VERCEL_URL", "");
   });
 
   afterEach(() => {
@@ -49,13 +47,6 @@ describe("validateCsrfOrigin", () => {
   it("falls back to localhost:3000 when no env is configured", () => {
     expect(validateCsrfOrigin(post({ origin: "http://localhost:3000" }))).toBeNull();
     expect(validateCsrfOrigin(post({ origin: "https://evil.com" }))?.status).toBe(403);
-  });
-
-  it("trusts VERCEL_PROJECT_PRODUCTION_URL and VERCEL_URL as https origins", () => {
-    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "fintrack.example.com");
-    vi.stubEnv("VERCEL_URL", "fintrack-git-abc.vercel.app");
-    expect(validateCsrfOrigin(post({ origin: "https://fintrack.example.com" }))).toBeNull();
-    expect(validateCsrfOrigin(post({ origin: "https://fintrack-git-abc.vercel.app" }))).toBeNull();
   });
 
   it("allows a missing Origin only when Sec-Fetch-Site confirms same-origin", () => {

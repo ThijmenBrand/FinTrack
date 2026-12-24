@@ -141,36 +141,33 @@ export function useIsPotChanging(transactionIds: string | string[] | null | unde
     useIsMutating({
       mutationKey: POT_MEMBERSHIP_KEY,
       predicate: (m) => {
-        const id = (m.state.variables as { transactionId?: string } | undefined)?.transactionId;
-        return !!id && ids.includes(id);
+        // One id on a remove, a list on an add.
+        const vars = m.state.variables as
+          | { transactionId?: string; transactionIds?: string[] }
+          | undefined;
+        const moving = vars?.transactionIds ?? (vars?.transactionId ? [vars.transactionId] : []);
+        return moving.some((id) => ids.includes(id));
       },
     }) > 0
   );
 }
 
-/**
- * `awaitRefresh: false` for a caller that awaits one write after another: the
- * refetch still fires, but the next write no longer queues behind it. A bulk
- * add of 50 rows would otherwise refetch the whole list 50 times, once between
- * each POST. Leave it alone for a single write, where the wait IS the point.
- */
-export function useAddToPot({ awaitRefresh = true }: { awaitRefresh?: boolean } = {}) {
+/** Add one or many transactions to a pot — always a single request. */
+export function useAddToPot() {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: POT_MEMBERSHIP_KEY,
-    mutationFn: (payload: { potId: string; transactionId: string }) =>
+    mutationFn: (payload: { potId: string; transactionIds: string[] }) =>
       apiFetch("/api/pots/transactions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
     // Awaited, so the mutation stays pending until the list actually shows the
     // pot. Resolving at the POST would end the spinner on a row still reading
     // "Add to pot", which looks exactly like a click that did nothing.
-    onSuccess: () => {
-      const refreshed = Promise.all([
+    onSuccess: () =>
+      Promise.all([
         qc.invalidateQueries({ queryKey: ["pots"] }),
         qc.invalidateQueries({ queryKey: ["transactions"] }),
         qc.invalidateQueries({ queryKey: ["pot-picker-transactions"] }),
-      ]);
-      return awaitRefresh ? refreshed : undefined;
-    },
+      ]),
   });
 }
 

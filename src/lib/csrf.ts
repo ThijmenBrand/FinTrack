@@ -41,12 +41,6 @@ function getTrustedOrigins(): string[] {
   if (process.env.BETTER_AUTH_URL) {
     origins.push(new URL(process.env.BETTER_AUTH_URL).origin);
   }
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    origins.push(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
-  }
-  if (process.env.VERCEL_URL) {
-    origins.push(`https://${process.env.VERCEL_URL}`);
-  }
   if (origins.length === 0) {
     origins.push("http://localhost:3000");
   }

@@ -6,7 +6,6 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { logDataEvent } from "@/lib/audit";
 import { requireAccountAccess } from "@/lib/account-access";
-import { invalidateWrappedForTransactions } from "@/lib/wrapped/invalidate";
 
 // Kept well under SQLite's bound-parameter limit.
 const CHUNK = 500;
@@ -87,10 +86,6 @@ export async function POST(
         ...(ownerId !== userId ? { accountOwnerId: ownerId } : {}),
       },
     });
-
-    // Undoing a learned rule puts rows back under a different category —
-    // same amounts, same dates, different "where it went".
-    await invalidateWrappedForTransactions(ids, [userId, ownerId]);
 
     return NextResponse.json({ success: true });
   }, "Failed to undo learned rule");

@@ -9,13 +9,14 @@ import {
   Suspense,
   type Dispatch,
   type ReactNode,
+  type MouseEvent,
   type SetStateAction,
 } from "react";
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { AddToPotDialog } from "@/components/add-to-pot-dialog";
-import { CsvUploadDialog } from "@/components/csv-upload-dialog";
 import { AddTransactionDialog } from "@/components/add-transaction-dialog";
 import { TransactionDetailDialog } from "@/components/transaction-detail-dialog";
 import { ReimbursementPicker } from "@/components/reimbursement-picker";
@@ -68,6 +69,12 @@ import { TransactionsPageSkeleton } from "./_components/transactions-skeleton";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { formatDayHeading } from "./_components/day-heading";
 
+// The import wizard drags in the CSV parser and the whole review step; load it
+// when someone imports, not with every visit to the list.
+const CsvUploadDialog = dynamic(() =>
+  import("@/components/csv-upload-dialog").then((m) => m.CsvUploadDialog),
+);
+
 // --- Main Page ---
 export default function TransactionsPageWrapper() {
   return (
@@ -82,7 +89,6 @@ export default function TransactionsPageWrapper() {
 function TransactionsPage() {
   const { t, plural, formatDate, intlLocale } = useI18n();
   const searchParams = useSearchParams();
-  const router = useRouter();
 
   // Reference data via React Query
   const { data: accounts = [] } = useAccounts();
@@ -103,15 +109,14 @@ function TransactionsPage() {
   const simple = preferences?.simpleMode ?? false;
 
   // Mutations
-  const deleteTx = useDeleteTransaction();
+  // mutateAsync keeps its identity across renders (the mutation object around
+  // it does not), which is what lets the row callbacks below stay stable.
+  const { mutateAsync: deleteTx } = useDeleteTransaction();
   const detectTransfers = useDetectTransfers();
-  const deleteReimbursement = useDeleteReimbursement();
+  const { mutateAsync: deleteReimbursement } = useDeleteReimbursement();
   const deletePot = useDeletePot();
-  const addToPot = useAddToPot();
-  // The bulk dialog awaits one add after another; without this it would also
-  // wait for a full list refetch between every pair of writes.
-  const bulkAddToPot = useAddToPot({ awaitRefresh: false });
-  const removeFromPot = useRemoveFromPot();
+  const { mutateAsync: addToPot } = useAddToPot();
+  const { mutateAsync: removeFromPot } = useRemoveFromPot();
   const createPot = useCreatePot();
   const bulkCategorize = useBulkCategorizeTransactions();
   const bulkTag = useBulkTagTransactions();
@@ -130,6 +135,9 @@ function TransactionsPage() {
   const [uploadOpen, setUploadOpen] = useState(
     () => searchParams.get("action") === "upload",
   );
+  // Stays mounted once opened, so closing still animates.
+  const [uploadUsed, setUploadUsed] = useState(uploadOpen);
+  if (uploadOpen && !uploadUsed) setUploadUsed(true);
   const [addOpen, setAddOpen] = useState(false);
   const [transferResult, setTransferResult] = useState<string | null>(null);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
@@ -231,8 +239,11 @@ function TransactionsPage() {
     if (sortOrder !== "desc") params.set("sortOrder", sortOrder);
     const qs = params.toString();
     const newUrl = qs ? `/transactions?${qs}` : "/transactions";
-    router.replace(newUrl, { scroll: false });
-  }, [search, accountFilter, potFilter, categoryFilters, tagFilters, typeFilters, periodFilter, dateFromOverride, dateToOverride, excludeCategories, excludeTypes, sortBy, sortOrder, router]);
+    // Not router.replace: that re-runs the server render of a page that is all
+    // client state, once per filter change. Next keeps useSearchParams in sync
+    // with the native call.
+    window.history.replaceState(null, "", newUrl);
+  }, [search, accountFilter, potFilter, categoryFilters, tagFilters, typeFilters, periodFilter, dateFromOverride, dateToOverride, excludeCategories, excludeTypes, sortBy, sortOrder]);
 
   // The "hide internal transfers" preference excludes that type from the query
   // without showing up as a removable filter chip. Asking for transfers
@@ -420,17 +431,17 @@ function TransactionsPage() {
    * invalidations they trigger collapse into a single refetch rather than one
    * per part.
    */
-  const handleRemoveFromPot = async (tx: Transaction) => {
+  const handleRemoveFromPot = useCallback(async (tx: Transaction) => {
     const members = (tx.isSplitParent ? (tx.splits ?? []) : [tx]).filter((m) => m.groupId);
     if (!members.length) return;
     try {
       await Promise.all(
-        members.map((m) => removeFromPot.mutateAsync({ potId: m.groupId!, transactionId: m.id })),
+        members.map((m) => removeFromPot({ potId: m.groupId!, transactionId: m.id })),
       );
     } catch {
       // Announced by the mutation cache's onError (see QueryProvider).
     }
-  };
+  }, [removeFromPot]);
 
   const handleDeletePot = async (potId: string) => {
     try {
@@ -442,7 +453,7 @@ function TransactionsPage() {
 
   const handleAddToPot = async (potId: string, transactionId: string) => {
     try {
-      await addToPot.mutateAsync({ potId, transactionId });
+      await addToPot({ potId, transactionIds: [transactionId] });
     } catch {
       // Announced by the mutation cache's onError (see QueryProvider).
     }
@@ -481,13 +492,18 @@ function TransactionsPage() {
     setPagination((p) => ({ ...p, page: 1 }));
   };
 
-  const handleDelete = async (id: string) => {
-    await deleteTx.mutateAsync(id);
-  };
+  const handleDelete = useCallback(async (id: string) => {
+    await deleteTx(id);
+  }, [deleteTx]);
 
-  const handleUnlinkReimbursement = async (id: string) => {
-    await deleteReimbursement.mutateAsync(id);
-  };
+  const handleUnlinkReimbursement = useCallback(async (tx: Transaction) => {
+    await deleteReimbursement(tx.id);
+  }, [deleteReimbursement]);
+
+  const handleContextMenu = useCallback((e: MouseEvent, tx: Transaction) => {
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY, tx });
+  }, []);
 
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }));
   const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name, color: c.color }));
@@ -534,14 +550,14 @@ function TransactionsPage() {
     setSelectMode(false);
   };
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
 
   const toggleSelectAll = () => {
     setSelectedIds(
@@ -650,6 +666,10 @@ function TransactionsPage() {
   const bulkAccountIds = new Set(selectedOnPage.map((t) => t.accountId));
   const bulkAccountId = bulkAccountIds.size === 1 ? [...bulkAccountIds][0] : undefined;
 
+  // What a bulk "add to pot" can take: a row already in a pot keeps it, and a
+  // split parent is a wrapper the server refuses.
+  const potCandidates = selectedOnPage.filter((t) => !t.groupId && !t.isSplitParent);
+
   // One pot/transaction row for a given layout — used by both the desktop
   // table and the mobile card list.
   const renderItem = (item: DisplayItem, layout: "table" | "card", showDate = true) =>
@@ -682,18 +702,14 @@ function TransactionsPage() {
           showDate={showDate}
           hasPots={pots.length > 0}
           categoryFilters={categoryFilters}
-          onToggleSelect={() => toggleSelect(item.data.id)}
-          onOpen={() => setSelectedTransaction(item.data)}
-          onOpenSplit={(child) => setSelectedTransaction(child)}
+          onToggleSelect={toggleSelect}
+          onOpen={setSelectedTransaction}
           onAddToPot={setAddToPotTx}
           onRemoveFromPot={handleRemoveFromPot}
           onReimburse={setReimbursePicker}
-          onContextMenu={(e, tx) => {
-            e.preventDefault();
-            setContextMenu({ x: e.clientX, y: e.clientY, tx });
-          }}
-          onUnlinkReimbursement={(tx) => handleUnlinkReimbursement(tx.id)}
-          onDelete={() => handleDelete(item.data.id)}
+          onUnlinkReimbursement={handleUnlinkReimbursement}
+          onDelete={handleDelete}
+          onContextMenu={handleContextMenu}
         />
       );
 
@@ -799,11 +815,13 @@ function TransactionsPage() {
           onUpload={() => setUploadOpen(true)}
         />
 
-        <CsvUploadDialog
-          open={uploadOpen}
-          onOpenChange={setUploadOpen}
-          accounts={accounts}
-        />
+        {uploadUsed && (
+          <CsvUploadDialog
+            open={uploadOpen}
+            onOpenChange={setUploadOpen}
+            accounts={accounts}
+          />
+        )}
 
         <AddTransactionDialog
           open={addOpen}
@@ -989,7 +1007,7 @@ function TransactionsPage() {
           tags={bulkTags}
           selectedTagIds={bulkTagIds}
           accountId={bulkAccountId}
-          canAddToPot={pots.length > 0 && selectedOnPage.some((t) => !t.groupId)}
+          canAddToPot={pots.length > 0 && potCandidates.length > 0}
           // Split parts reach this list once it is narrowed to a pot of
           // theirs; the delete endpoint refuses a batch holding one.
           canDelete={selectedOnPage.every((t) => !t.parentTransactionId)}
@@ -1091,11 +1109,13 @@ function TransactionsPage() {
       )}
 
       {/* CSV Upload Dialog */}
-      <CsvUploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        accounts={accounts}
-      />
+      {uploadUsed && (
+        <CsvUploadDialog
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          accounts={accounts}
+        />
+      )}
 
       {/* Manual Transaction Dialog */}
       <AddTransactionDialog
@@ -1200,12 +1220,10 @@ function TransactionsPage() {
           open={true}
           onOpenChange={(open) => { if (!open) setBulkPotOpen(false); }}
           pots={pots}
-          transactionDescription={t("tx.selectedTransactions", { count: selectedOnPage.length })}
+          transactionDescription={t("tx.selectedTransactions", { count: potCandidates.length })}
           onCreate={handleCreatePot}
           onSelect={async (potId) => {
-            for (const tx of selectedOnPage) {
-              if (!tx.groupId) await bulkAddToPot.mutateAsync({ potId, transactionId: tx.id });
-            }
+            await addToPot({ potId, transactionIds: potCandidates.map((t) => t.id) });
             clearSelection();
           }}
         />
