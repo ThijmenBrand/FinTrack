@@ -342,7 +342,7 @@ export async function listPotCategories(
  * Delete pot categories picked by `scope` — a pot's, those under some parent
  * categories, or a few by id — and everything pointing at them: the lines
  * stop collecting them, the transactions go back to their parent category
- * alone. Explicit, since cascades aren't guaranteed on hosted libsql.
+ * alone. Explicit, since we don't rely on cascades.
  */
 export async function deletePotCategories(
   writer: Writer,

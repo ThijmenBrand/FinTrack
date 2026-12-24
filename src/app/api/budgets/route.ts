@@ -431,10 +431,8 @@ export async function GET(request: NextRequest) {
       )
       .groupBy(transactions.categoryId, categories.name, categories.color);
 
-    // Everything above in ONE round trip. These seven reads need nothing from
-    // each other, and against hosted libsql each `await` was a separate
-    // network hop — this endpoint spent most of a budgets or insights page
-    // load waiting, not querying. The statistics cutoff rides along because
+    // Everything above in ONE batch: these seven reads need nothing from each
+    // other. The statistics cutoff rides along because
     // the monthly averages further down cannot be built without it.
     const [
       potSpendingRows,
@@ -1502,8 +1500,8 @@ export async function DELETE(request: NextRequest) {
     }
     const dataUserId = access.dataUserId;
 
-    // Explicit cleanup instead of relying on FK cascades — libsql connections
-    // don't guarantee foreign_keys=ON.
+    // Explicit cleanup instead of relying on FK cascades, which only
+    // fire on a connection with foreign_keys=ON.
     await db.transaction(async (tx) => {
       await tx
         .delete(budgetSubLines)

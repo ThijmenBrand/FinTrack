@@ -386,7 +386,7 @@ export async function DELETE(request: NextRequest) {
     const ownerId = access.account.userId;
 
     // Explicit cleanup instead of relying on the FK's `on delete set null` —
-    // libsql connections don't guarantee foreign_keys=ON (see the DELETE in
+    // it only fires with foreign_keys=ON, which we don't rely on (see the DELETE in
     // /api/budgets/sub-lines/route.ts for the same precedent). The sub-line
     // keeps its amount and becomes an ordinary planning line, so no re-sum:
     // its contribution to every ancestor's sum hasn't changed, only the link

@@ -6,13 +6,13 @@ import { createClient, type Client } from "@libsql/client";
 
 // Point the lazy db proxy at a per-process temp file BEFORE importing anything
 // that touches `@/db`. The proxy in src/db/index.ts only opens its connection
-// on first access, so as long as TURSO_DATABASE_URL is set before any query
+// on first access, so as long as DATABASE_PATH is set before any query
 // runs, the proxy and the schema-setup client below share the same file.
 const TEST_DB_PATH = path.join(
   os.tmpdir(),
   `fintrack-auto-budget-${process.pid}-${Date.now()}.db`,
 );
-process.env.TURSO_DATABASE_URL = `file:${TEST_DB_PATH}`;
+process.env.DATABASE_PATH = TEST_DB_PATH;
 
 import {
   explainEmptyGenerate,

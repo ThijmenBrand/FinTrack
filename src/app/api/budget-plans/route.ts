@@ -737,8 +737,8 @@ export async function DELETE(request: NextRequest) {
       return apiError("api.budgetPlanNotFound", 404);
     }
 
-    // Explicit cleanup instead of relying on FK cascades — libsql connections
-    // don't guarantee foreign_keys=ON.
+    // Explicit cleanup instead of relying on FK cascades, which only
+    // fire on a connection with foreign_keys=ON.
     await db.transaction(async (tx) => {
       await tx.delete(budgetSubLines).where(
         and(

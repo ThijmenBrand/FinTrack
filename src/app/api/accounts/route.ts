@@ -402,7 +402,7 @@ export async function DELETE(request: NextRequest) {
     await requireAccountAccess(userId, id, "manage");
 
     // A bank feeding this account stops feeding it. Explicit, like
-    // budget_sub_lines elsewhere: libsql may not enforce the FK cascade, and
+    // budget_sub_lines elsewhere: we don't rely on the FK cascade, and
     // an orphaned link would keep the scheduler queueing syncs for nothing.
     await db
       .delete(bankAccountLinks)

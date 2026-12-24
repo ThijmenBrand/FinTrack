@@ -259,9 +259,7 @@ export async function GET(request: NextRequest) {
       .orderBy(sql`sum(${effectiveExpenseAmount()}) DESC`)
       .limit(10);
 
-    // Everything the page needs that depends on nothing else, in ONE round
-    // trip. Against a remote database these were seven waves of awaits, and
-    // the waiting — not the SQL — was most of what the insights page spent.
+    // Everything the page needs that depends on nothing else, in ONE batch.
     // A statistics reset rides along because the previous-period block below
     // needs it before it can decide whether to compare at all.
     const [

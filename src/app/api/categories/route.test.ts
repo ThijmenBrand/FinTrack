@@ -301,7 +301,7 @@ describe("DELETE /api/categories", () => {
       args: [USER, USER],
     });
 
-    // Without FKs, as on hosted libsql: the cleanup has to be explicit.
+    // Without FKs, so no cascade can help: the cleanup has to be explicit.
     const { db } = await import("@/db");
     const { sql } = await import("drizzle-orm");
     await db.run(sql`PRAGMA foreign_keys = OFF`);

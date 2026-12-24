@@ -236,7 +236,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     await db.transaction(async (tx) => {
-      // Budget lines first: FK cascades aren't guaranteed on hosted libsql.
+      // Budget lines first: we don't rely on FK cascades.
       await deletePotBudgetLines(tx, userId, id);
       await deletePotCategories(tx, userId, { potId: id });
 

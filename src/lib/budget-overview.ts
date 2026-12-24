@@ -130,7 +130,7 @@ export const getMainPlan = cache(async (userId: string) => resolveMainPlan(userI
  * Returns `undefined` (meaning "no scoping") when the scope is empty.
  *
  * Cached per render pass: three dashboard cards ask for the same window, and
- * against a remote DB the duplicate round trips are pure waste.
+ * running it three times is pure waste.
  */
 export function getFundedAccountIds(
   userId: string,

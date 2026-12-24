@@ -21,7 +21,6 @@
  *
  * Deterministic: the same flags always produce the same data. Re-running
  * wipes the target user's financial data first, so it never stacks up.
- * Refuses to touch a Turso database — local SQLite only.
  */
 import assert from "assert";
 import crypto from "crypto";
@@ -231,16 +230,12 @@ async function ensureUser(username: string, email: string): Promise<string> {
 }
 
 async function main() {
-  if (process.env.TURSO_DATABASE_URL?.trim()) {
-    throw new Error("Refusing to seed dummy data into a Turso database. Unset TURSO_DATABASE_URL.");
-  }
-
   const userId = await ensureUser(USERNAME, EMAIL);
   const partnerId = await ensureUser(SHARE_USERNAME, SHARE_EMAIL);
 
   // ── Wipe this user's financial data ──────────────────────────────────────
-  // Explicit order rather than trusting cascades: libsql doesn't enable
-  // foreign_keys by default, and transactions.category_id isn't ON DELETE anyway.
+  // Explicit order rather than trusting cascades: this repo doesn't rely
+  // on foreign_keys being on, and transactions.category_id isn't ON DELETE anyway.
   console.log(`Clearing existing data for "${USERNAME}"...`);
   await db.run(
     sql`DELETE FROM reimbursement_links WHERE reimbursement_id IN (SELECT id FROM transactions WHERE user_id = ${userId})`,
