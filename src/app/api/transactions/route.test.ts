@@ -205,6 +205,21 @@ describe("GET /api/transactions — split parents", () => {
     expect(body.totals.expense).toBeCloseTo(-50, 2);
   });
 
+  it("reads a period out of the search, totals only that period, and reports how it read it", async () => {
+    const body = await (await get("search=unrelated+augustus&today=2026-12-24")).json();
+    expect(body.data.map((r: { id: string }) => r.id)).toEqual(["tx-normal"]);
+    expect(body.totals.expense).toBeCloseTo(-10, 2);
+    expect(body.search.ranges).toEqual([{ from: "2026-08-01", to: "2026-08-31" }]);
+    expect((await (await get("search=unrelated+vorige+maand&today=2026-12-24")).json()).pagination.total).toBe(0);
+  });
+
+  it("finds a row by its category in another language, and never someone else's row", async () => {
+    const body = await (await get("search=boodschappen")).json();
+    expect(body.data.map((r: { id: string }) => r.id)).toEqual(["tx-parent"]);
+    actor = EDITOR; // shares acc-shared, not acc-private where these rows live
+    expect((await (await get("search=boodschappen")).json()).pagination.total).toBe(0);
+  });
+
   it("keeps a parent's splits in the order they were created, not by amount", async () => {
     // Parts written biggest-first, the way a 70/30 rule's sortOrder would.
     // Ordering by amount instead would reverse them, since expense amounts are

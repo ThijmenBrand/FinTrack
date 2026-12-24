@@ -1,38 +1,131 @@
 import { describe, it, expect } from "vitest";
-import { parseDayInput, parseSearchTerm } from "./search-query";
+import { parseDayInput, parseSearch, type SearchContext } from "./search-query";
 
-describe("parseSearchTerm", () => {
-  it("treats plain words as text only", () => {
-    expect(parseSearchTerm("albert heijn")).toEqual({ text: "albert heijn" });
+// A Thursday.
+const ctx: SearchContext = { today: "2026-12-24", startDay: 1 };
+const parse = (s: string, c = ctx) => parseSearch(s, c);
+const words = (s: string) => parse(s).terms.map((t) => t.any.map((a) => a.text).join("|"));
+const range = (s: string, c = ctx) => {
+  const { ranges } = parse(s, c);
+  expect(ranges).toHaveLength(1);
+  return [ranges[0].from, ranges[0].to];
+};
+
+describe("parseSearch: words and periods together", () => {
+  it.each([
+    ["tuincentrum vorige week", ["tuincentrum"], ["2026-12-14", "2026-12-20"]],
+    ["vorige maand, kleding", ["kleding"], ["2026-11-01", "2026-11-30"]],
+    ["vorige maand,kleding", ["kleding"], ["2026-11-01", "2026-11-30"]],
+    ["clothing last month", ["clothing"], ["2026-11-01", "2026-11-30"]],
+    ["wat heb ik uitgegeven aan kleding in maart", ["uitgegeven", "kleding"], ["2026-03-01", "2026-03-31"]],
+    ["kleding 2025", ["kleding"], ["2025-01-01", "2025-12-31"]],
+    ["jumbo 3 weken geleden", ["jumbo"], ["2026-11-30", "2026-12-06"]],
+  ])("%s", (input, terms, dates) => {
+    expect(words(input)).toEqual(terms);
+    expect(range(input)).toEqual(dates);
+  });
+});
+
+describe("parseSearch: periods", () => {
+  it.each([
+    ["vandaag", "2026-12-24", "2026-12-24"],
+    ["gisteren", "2026-12-23", "2026-12-23"],
+    ["deze week", "2026-12-21", "2026-12-27"],
+    ["afgelopen week", "2026-12-18", "2026-12-24"],
+    ["afgelopen 10 dagen", "2026-12-15", "2026-12-24"],
+    ["afgelopen drie maanden", "2026-10-01", "2026-12-24"],
+    ["last year", "2025-01-01", "2025-12-31"],
+    ["vorig weekend", "2026-12-19", "2026-12-20"],
+    ["afgelopen vrijdag", "2026-12-18", "2026-12-18"],
+    ["vorige week dinsdag", "2026-12-15", "2026-12-15"],
+    ["december", "2026-12-01", "2026-12-31"],
+    ["vorige december", "2025-12-01", "2025-12-31"],
+    ["3 december", "2026-12-03", "2026-12-03"],
+    ["28 dec", "2025-12-28", "2025-12-28"],
+    ["3rd march 2025", "2025-03-03", "2025-03-03"],
+    ["maart 2025", "2025-03-01", "2025-03-31"],
+    ["2026-07", "2026-07-01", "2026-07-31"],
+    ["q3 2025", "2025-07-01", "2025-09-30"],
+    ["zomer 2025", "2025-06-01", "2025-08-31"],
+    ["vorige zomer", "2026-06-01", "2026-08-31"],
+    ["van 1 maart tot 15 april", "2026-03-01", "2026-04-15"],
+    ["tussen 10 en 20 december", "2026-12-10", "2026-12-20"],
+    ["november tot februari", "2025-11-01", "2026-02-28"],
+    ["1-3-2026 t/m 15-3-2026", "2026-03-01", "2026-03-15"],
+    ["sinds oktober", "2026-10-01", undefined],
+    ["voor 1 maart 2026", undefined, "2026-02-28"],
+    ["na 1 maart 2026", "2026-03-02", undefined],
+  ])("%s", (input, from, to) => {
+    expect(range(input)).toEqual([from, to]);
+    expect(parse(input).terms).toEqual([]);
   });
 
-  it("matches an exact amount, sign-insensitive, alongside text", () => {
-    const r = parseSearchTerm("12.50");
-    expect(r.text).toBe("12.50");
-    expect(r.amount!.min).toBeCloseTo(12.495);
-    expect(r.amount!.max).toBeCloseTo(12.505);
-    expect(parseSearchTerm("-12,50").amount).toEqual(r.amount);
-    expect(parseSearchTerm("€12.50").amount).toEqual(r.amount);
+  it("means the financial month by a month, like the period presets", () => {
+    expect(range("vorige maand", { today: "2026-12-24", startDay: 25 })).toEqual(["2026-10-25", "2026-11-24"]);
+    expect(range("deze maand", { today: "2026-12-26", startDay: 25 })).toEqual(["2026-12-25", "2027-01-24"]);
   });
 
-  it("widens ~amount to a range and drops text matching", () => {
-    const r = parseSearchTerm("~100");
-    expect(r.text).toBeNull();
-    expect(r.amount).toEqual({ min: 90, max: 110 });
+  it("takes several months as either one", () => {
+    expect(parse("maart en april").ranges).toHaveLength(2);
   });
 
-  it("falls back to text when ~ is not followed by a number", () => {
-    expect(parseSearchTerm("~ah")).toEqual({ text: "~ah" });
+  it("leaves words that only resemble a period alone", () => {
+    expect(words("jan")).toEqual(["jan"]);
+    expect(words("cadeau voor sinterklaas")).toEqual(["cadeau", "sinterklaas"]);
+    expect(words("zomervakantie")).toEqual(["zomervakantie"]);
+    expect(words('"vorige week"')).toEqual(["vorige week"]);
+  });
+});
+
+describe("parseSearch: amounts", () => {
+  const amount = (s: string) => {
+    const { amounts, terms } = parse(s);
+    expect(terms).toEqual([]);
+    expect(amounts).toHaveLength(1);
+    return amounts[0];
+  };
+
+  it("reads comparisons in words and symbols", () => {
+    for (const s of [">50", "> 50", "boven 50", "meer dan €50", "more than 50 euro"]) {
+      expect(amount(s).min).toBeCloseTo(50.005);
+      expect(amount(s).max).toBeUndefined();
+    }
+    expect(amount("onder 12,50").max).toBeCloseTo(12.495);
+    expect(amount("tussen 10 en 20")).toEqual({ min: 9.995, max: 20.005 });
+    expect(amount("~100")).toEqual({ min: 90, max: 110.00000000000001 });
+    expect(amount("rond 100")).toEqual(amount("~100"));
+    expect(amount("€ 1.250,00").min).toBeCloseTo(1249.995);
   });
 
-  it("accepts ISO and day-first dates", () => {
-    expect(parseSearchTerm("2026-07-28").date).toBe("2026-07-28");
-    expect(parseSearchTerm("28-07-2026").date).toBe("2026-07-28");
-    expect(parseSearchTerm("1/7/2026").date).toBe("2026-07-01");
+  it("lets a bare number be text or an amount, whatever its sign", () => {
+    const [term] = parse("-12,50").terms;
+    expect(term.negated).toBe(false);
+    expect(term.any[0].text).toBe("12 50");
+    expect(term.any[0].amount!.min).toBeCloseTo(12.495);
+    expect(parse("2025").terms[0].any[0].amount!.min).toBeCloseTo(2024.995);
   });
 
-  it("does not read a thousands-separated amount as a date", () => {
-    expect(parseSearchTerm("1.250").amount!.min).toBeCloseTo(1249.995);
+  it("lets a full date be text or that day", () => {
+    expect(parse("28-07-2026").terms[0].any[0].day).toBe("2026-07-28");
+  });
+});
+
+describe("parseSearch: combining", () => {
+  it("excludes, joins and quotes", () => {
+    expect(parse("supermarkt -jumbo").terms.map((t) => t.negated)).toEqual([false, true]);
+    expect(parse("boodschappen zonder lidl").terms.map((t) => t.negated)).toEqual([false, true]);
+    expect(words("jumbo of lidl")).toEqual(["jumbo|lidl"]);
+    expect(parse('"albert heijn"').terms[0].any[0].exact).toBe(true);
+  });
+
+  it("keeps a phrase the lexicon knows, and an IBAN, in one piece", () => {
+    expect(words("openbaar vervoer")).toEqual(["openbaar vervoer"]);
+    expect(words("NL91 ABNA 0417 1643 00")).toEqual(["nl91abna0417164300"]);
+  });
+
+  it("searches filler words when there is nothing else", () => {
+    expect(words("de")).toEqual(["de"]);
+    expect(parse("   ").terms).toEqual([]);
   });
 });
 

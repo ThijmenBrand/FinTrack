@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { parseDayInput, parseSearchTerm } from "@/lib/search-query";
+import { MAX_SEARCH_LENGTH, parseDayInput, parseSearch } from "@/lib/search-query";
+import { toIsoDate } from "@/lib/utils";
+import { describeAmount, describeRange } from "./search-reading";
 import {
   getFinancialMonthRange,
   getPreviousFinancialMonth,
@@ -43,12 +45,14 @@ const FILTER_KEY_LABELS: Record<string, MessageKey> = {
   pot: "tx.search.key.pot",
 };
 
-function describeSearch(t: I18n["t"], raw: string): string {
-  const parsed = parseSearchTerm(raw);
-  if (parsed.date) return t("tx.search.textOrDate");
-  if (parsed.amount)
-    return parsed.text ? t("tx.search.textOrAmount") : t("tx.search.aroundAmount");
-  return t("tx.search.descriptions");
+/** Previews the dates and amounts read from the text, before it is applied. */
+function describeSearch(i18n: I18n, raw: string, startDay: number): string {
+  const { ranges, amounts } = parseSearch(raw, { today: toIsoDate(new Date()), startDay });
+  const read = [
+    ...ranges.map((r) => describeRange(r, i18n)),
+    ...amounts.map((a) => describeAmount(a, i18n)),
+  ];
+  return read.length ? read.join(" · ") : i18n.t("tx.search.everything");
 }
 
 // Only category and type support exclusion (GitHub-style `-key:value` tokens).
@@ -112,6 +116,7 @@ interface TransactionSearchBarProps {
   tags: Tag[];
   pots: Pot[];
   distinctTypes: string[];
+  financialMonthStartDay: number;
   onApply: (key: string, value: string) => void;
   onRemove: (key: string, value?: string) => void;
   onApplyExclude: (key: ExcludeKey, value: string) => void;
@@ -136,13 +141,15 @@ export function TransactionSearchBar({
   tags,
   pots,
   distinctTypes,
+  financialMonthStartDay,
   onApply,
   onRemove,
   onApplyExclude,
   onRemoveExclude,
   onClearAll,
 }: TransactionSearchBarProps) {
-  const { t, formatDate } = useI18n();
+  const i18n = useI18n();
+  const { t, formatDate } = i18n;
   // The syntax examples don't fit a phone-width field; they'd be cut mid-word.
   const compact = useMediaQuery("(max-width: 767px)");
   const [inputValue, setInputValue] = useState("");
@@ -303,11 +310,11 @@ export function TransactionSearchBar({
             key: "search",
             exclude,
             label: raw,
-            description: describeSearch(t, raw),
+            description: describeSearch(i18n, raw, financialMonthStartDay),
             value: raw,
           },
         ];
-  }, [inputValue, accounts, categories, tags, pots, distinctTypes, t, formatDate]);
+  }, [inputValue, accounts, categories, tags, pots, distinctTypes, financialMonthStartDay, i18n, t, formatDate]);
 
   const handleSuggestionSelect = (suggestion: (typeof suggestions)[number]) => {
     if (suggestion.type === "key") {
@@ -400,6 +407,7 @@ export function TransactionSearchBar({
         <input
           ref={inputRef}
           type="text"
+          maxLength={MAX_SEARCH_LENGTH}
           className="flex-1 min-w-[120px] bg-transparent text-sm max-md:text-base outline-none placeholder:text-muted-foreground"
           placeholder={
             activeTokens.length > 0
