@@ -5,13 +5,13 @@ auto-categorize them with rules, track budgets, recurring payments, savings
 pots, and see spending insights.
 
 Single-user-oriented but multi-user capable (each user gets their own
-accounts, categories, and data). Built with Next.js and SQLite/Turso — no
+accounts, categories, and data). Built with Next.js and SQLite — no
 external services required to run it locally.
 
 ## Stack
 
 - **Next.js 16** (App Router, React 19) — UI and API routes
-- **Drizzle ORM** on **libSQL/SQLite** — local file DB in dev, [Turso](https://turso.tech) in prod
+- **Drizzle ORM** on **SQLite** — one local file, in dev and in prod (opened with `@libsql/client`)
 - **better-auth** — email/password and passkey login, with optional 2FA
 - **TanStack Query** — client data fetching/caching
 - **Tailwind v4 + Radix UI** — styling and components
@@ -70,8 +70,7 @@ pnpm run db:reset                     # delete the DB, migrate, reseed from scra
 
 It's deterministic — the same flags always produce the same numbers, so
 screenshots and bug reports line up. Re-running **wipes the target user's
-financial data first** so it never stacks up, and it refuses to run when
-`TURSO_DATABASE_URL` is set.
+financial data first** so it never stacks up.
 
 > After `db:reset`, restart `pnpm run dev`. The dev server keeps a handle on the
 > old database file and will keep serving it (logins start failing) until it is.
@@ -89,11 +88,10 @@ empty `.env` still runs.
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_DISPLAY_NAME` | no | Seeded on first `db:migrate` only, and only when the database has no users. Default `admin`/`admin`, signing in as `admin@local.test`. |
 | `SEED_USERNAME` / `SEED_PASSWORD` / `SEED_EMAIL` | no | Defaults for `db:seed`'s target user. Default `demo`/`demo`, signing in as `demo@local.test`. |
 | `RESEND_API_KEY` / `EMAIL_FROM` | prod | Signup verification and password-reset mail. Unset locally → mail contents are logged to the console instead. |
-| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | prod | Leave **unset** for local (uses the SQLite file). Set **both** to use Turso. |
 | `FILE_STORAGE_DIR` | no | Where avatars and receipts are stored on disk. Default `data/files`, next to the database. Files are only ever served through authenticated routes. |
 
-The DB target is chosen at runtime: if `TURSO_DATABASE_URL` is set it uses
-Turso, otherwise the local SQLite file. Same switch drives `drizzle.config.ts`.
+The database is always the SQLite file at `data/finance.db`; there is nothing to
+configure.
 
 ## Common commands
 
@@ -116,7 +114,8 @@ Schema changes are versioned: edit `src/db/schema.ts`, run `pnpm run db:generate
 commit the generated `drizzle/*.sql`, then `pnpm run db:migrate`. There is no
 `db:push` — pushing was dropped because it silently skips data-loss statements.
 
-`scripts/reset-password.ts` resets a user's password if you get locked out.
+`scripts/reset-password.ts` resets a user's password if you get locked out. It
+opens `data/finance.db` directly, so run it where that file lives.
 
 ## Troubleshooting
 
@@ -142,8 +141,8 @@ database, has Coolify run the new image, and rolls back if it doesn't get health
 - Keep Coolify's own Auto Deploy off: it deploys without the database backup and
   before the new image exists.
 - Set `BETTER_AUTH_SECRET` (a real 32+ char secret) and `BETTER_AUTH_URL` (the
-  production domain) in Coolify. `TURSO_*` stays unset, so the app uses the SQLite
-  file in `/app/data`; `RUN_MIGRATIONS_ON_START=1` makes `src/instrumentation.ts`
+  production domain) in Coolify. The SQLite file lives in
+  `/app/data`; `RUN_MIGRATIONS_ON_START=1` makes `src/instrumentation.ts`
   apply pending migrations before the first request.
 - After a first install, log in and change the admin password immediately.
 

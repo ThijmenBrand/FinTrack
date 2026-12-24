@@ -143,7 +143,7 @@ export default async function DashboardPage({
   // pays into doing?" is one click away from the account.
   const requestedPlanId = typeof budget === "string" ? budget : null;
   // The account query doesn't depend on prefs, so don't wait on them serially —
-  // against a remote DB each round trip here delays every card below.
+  // each query here delays every card below.
   const [prefs, scopeRows, { plan: scopedPlan, scoped, fromLink }, i18n] = await Promise.all([
     getUserPreferences(userId),
     getScopeAccountRows(userId),

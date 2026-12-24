@@ -109,8 +109,8 @@ export function childHasParentWithTags(tagIds: string[]): SQL {
 
 /**
  * Drop every tag link on `transactionIds`. Called by the paths that delete the
- * transactions themselves: `foreign_keys=ON` is not guaranteed on hosted
- * libsql, so the migration's cascade is a backstop, not the mechanism.
+ * transactions themselves: we don't rely on `foreign_keys=ON`, so
+ * the migration's cascade is a backstop, not the mechanism.
  *
  * Takes the handle so it can run inside the transaction doing the deleting.
  */

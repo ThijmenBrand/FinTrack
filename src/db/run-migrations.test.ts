@@ -8,7 +8,7 @@ import path from "node:path";
 // runner at one temp file BEFORE anything touches the DB. The proxy caches its
 // first connection, so every case in this file must share this one file.
 const dbPath = path.join(os.tmpdir(), `fintrack-migrate-${process.pid}-${Date.now()}.db`);
-process.env.TURSO_DATABASE_URL = `file:${dbPath}`;
+process.env.DATABASE_PATH = dbPath;
 
 const { runMigrations } = await import("./run-migrations");
 

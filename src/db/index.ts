@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/libsql";
 import { createClient, type Client, type InStatement } from "@libsql/client";
 import * as schema from "./schema";
-import path from "path";
+import { databasePath } from "./path";
 
 // Every table that carries a user_id column. reimbursement_links is absent —
 // it has no user_id and is scoped through the transactions it references;
@@ -105,34 +105,19 @@ let _client: Client | null = null;
 function getClient(): Client {
   if (_client) return _client;
 
-  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
-  const isProduction = Boolean(tursoUrl);
+  const file = databasePath();
+  console.log(`Using database: ${file}`);
 
-  // Don't log the Turso URL: logs ship to Sentry and the URL is effectively a secret.
-  console.log(
-    `Using database: ${isProduction ? "Turso" : "SQLite (local file)"}`,
-    isProduction ? "" : `File: ${path.join(process.cwd(), "data", "finance.db")}`,
-  );
-
-  _client = createClient(
-    isProduction
-      ? {
-          url: tursoUrl!,
-          authToken: process.env.TURSO_AUTH_TOKEN,
-          timeout: 5_000,
-        }
-      : {
-          url: `file:${path.join(process.cwd(), "data", "finance.db")}`,
-          // The web app and the bank-sync worker share this file: wait out
-          // the other process's write lock instead of failing with BUSY.
-          // (Only local files use it; ignored for a remote Turso URL.)
-          timeout: 5_000,
-        },
-  );
+  _client = createClient({
+    url: `file:${file}`,
+    // The web app and the bank-sync worker share this file: wait out the
+    // other process's write lock instead of failing with BUSY.
+    timeout: 5_000,
+  });
   return _client;
 }
 
-// Defer createClient — and the file handle or connection it opens — until the
+// Defer createClient — and the file handle it opens — until the
 // first statement runs, so simply importing this module (e.g. for a pure
 // helper that lives next to a query function) doesn't try to open the
 // database. drizzle() only wraps the client and never talks to it, so the

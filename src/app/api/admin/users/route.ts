@@ -244,9 +244,9 @@ export async function DELETE(request: NextRequest) {
     // Log before delete since the target user row will be cascade-deleted
     await logAdminAction(session.userId, "user_delete", id, { displayName: targetName });
 
-    // budget_sub_lines is cleaned up by hand: libsql connections don't
-    // guarantee foreign_keys=ON, so the ON DELETE CASCADE on its user_id may
-    // never fire and would leave the account's sub-line names and amounts
+    // budget_sub_lines is cleaned up by hand: we don't rely on
+    // foreign_keys=ON, without which the ON DELETE CASCADE on its user_id
+    // never fires and would leave the account's sub-line names and amounts
     // behind. Every write path that removes a parent row does the same.
     await db.run(sql`DELETE FROM budget_sub_lines WHERE user_id = ${id}`);
     // Pot budget lines likewise, categories before the lines they hang off.

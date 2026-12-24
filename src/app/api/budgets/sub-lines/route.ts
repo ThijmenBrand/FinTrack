@@ -530,8 +530,8 @@ export async function PUT(request: NextRequest) {
 }
 
 // DELETE /api/budgets/sub-lines?id= — delete a sub-line and its descendants.
-// Explicit cleanup instead of relying on FK cascades — libsql connections
-// don't guarantee foreign_keys=ON (see budget-plans DELETE for precedent).
+// Explicit cleanup instead of relying on FK cascades, which only fire
+// on a connection with foreign_keys=ON (see budget-plans DELETE for precedent).
 export async function DELETE(request: NextRequest) {
   return withUser(async (userId) => {
     const { searchParams } = new URL(request.url);

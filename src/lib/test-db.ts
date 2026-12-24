@@ -88,7 +88,7 @@ export async function setupTestDb(name: string): Promise<TestDb> {
     os.tmpdir(),
     `fintrack-${name}-${process.pid}-${Date.now()}.db`,
   );
-  process.env.TURSO_DATABASE_URL = `file:${dbPath}`;
+  process.env.DATABASE_PATH = dbPath;
 
   const client = createClient({ url: `file:${dbPath}` });
 

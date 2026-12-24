@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# FinTrack: Next.js standalone build, SQLite (libSQL local file) in /app/data.
+# FinTrack: Next.js standalone build, SQLite file in /app/data.
 ARG NODE_VERSION=24
 
 FROM node:${NODE_VERSION}-slim AS base

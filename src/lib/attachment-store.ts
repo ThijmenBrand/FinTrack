@@ -31,7 +31,7 @@ export async function discardBlob(pathname: string): Promise<void> {
  *   only thing that deletes it: a transaction can disappear through the bulk
  *   delete, through a split being re-cut or undone, or through its account
  *   going away, and the `ON DELETE cascade` the migration declares can't be
- *   relied on (hosted libsql doesn't guarantee `foreign_keys=ON`) nor would it
+ *   relied on (it needs `foreign_keys=ON`) nor would it
  *   touch the blob. One sweep at the moments garbage appears beats a guard in
  *   every delete path.
  * - **Unclaimed and stale** — uploaded during a CSV review that was never
