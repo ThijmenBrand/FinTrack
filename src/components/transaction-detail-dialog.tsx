@@ -155,7 +155,7 @@ export function TransactionDetailDialog({
   // held off rather than raced — see potSaving above.
   const handlePotSelect = (potId: string | null) => {
     if (potSaving || potId === tx.groupId) return;
-    if (potId) addToPot.mutate({ potId, transactionId: tx.id });
+    if (potId) addToPot.mutate({ potId, transactionIds: [tx.id] });
     else if (tx.groupId) removeFromPot.mutate({ potId: tx.groupId, transactionId: tx.id });
   };
   // A split parent has no pot column of its own; it is in a pot when all of

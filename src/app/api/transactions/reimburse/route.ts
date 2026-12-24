@@ -88,16 +88,16 @@ export async function POST(request: NextRequest) {
       );
     const alreadyLinked = new Set(existing.map((l) => l.expenseId));
     const now = new Date().toISOString();
-    for (const expenseId of expenseIds.filter((id) => !alreadyLinked.has(id))) {
-      await db
-        .insert(reimbursementLinks)
-        .values({
-          id: crypto.randomUUID(),
-          reimbursementId: transactionId,
-          expenseId,
-          createdAt: now,
-        })
-        .onConflictDoNothing();
+    const newLinks = expenseIds
+      .filter((id) => !alreadyLinked.has(id))
+      .map((expenseId) => ({
+        id: crypto.randomUUID(),
+        reimbursementId: transactionId,
+        expenseId,
+        createdAt: now,
+      }));
+    if (newLinks.length) {
+      await db.insert(reimbursementLinks).values(newLinks).onConflictDoNothing();
     }
 
     // Set the transaction type to reimbursement
