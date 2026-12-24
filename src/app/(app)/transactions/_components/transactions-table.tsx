@@ -33,6 +33,7 @@ import {
 import type { Pagination } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
 import { QueryError } from "@/components/query-error";
+import { useMediaQuery } from "@/hooks/use-browser";
 
 type Option = { value: string; label: string; color?: string | null };
 
@@ -149,6 +150,9 @@ export function TransactionsTable({
   onToggleSelecting,
 }: TransactionsTableProps) {
   const { t, plural } = useI18n();
+  // Tailwind's `md`. The rows are the expensive part of this page, and hiding
+  // the other layout with CSS alone still renders every one of them twice.
+  const isDesktop = useMediaQuery("(min-width: 48rem)");
   return (
     // overflow-clip, not -hidden: hidden makes this box a scroll container,
     // which pins the phone list's sticky day headings to it instead of <main>.
@@ -306,7 +310,7 @@ export function TransactionsTable({
                   {loading ? (
                     <TransactionRowsSkeleton showCreator={showCreator} />
                   ) : (
-                    renderRows("table")
+                    isDesktop && renderRows("table")
                   )}
                 </TableBody>
               </Table>
@@ -319,7 +323,7 @@ export function TransactionsTable({
               </div>
             ) : (
               <div className="md:hidden divide-y">
-                {renderRows("card")}
+                {!isDesktop && renderRows("card")}
               </div>
             )}
 

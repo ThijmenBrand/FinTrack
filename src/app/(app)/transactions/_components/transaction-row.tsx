@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -104,21 +105,21 @@ interface TransactionRowProps {
   showCreator: boolean;
   /** Active category filters — applied client-side to a split parent's children. */
   categoryFilters: string[];
-  onToggleSelect: () => void;
-  onOpen: () => void;
-  /** Open the detail dialog for one of this row's split children. */
-  onOpenSplit: (tx: Transaction) => void;
-  /* The next five take the row they act on, because a split part under this
-     row gets the same controls and they are a transaction of their own. */
+  /* Every callback takes the row it acts on: a split part under this row gets
+     the same controls and is a transaction of its own, and the page can hand
+     every row the same functions — a closure per row would defeat the memo. */
+  onToggleSelect: (id: string) => void;
+  onOpen: (tx: Transaction) => void;
   onAddToPot: (tx: Transaction) => void;
   onRemoveFromPot: (tx: Transaction) => void;
   onReimburse: (tx: Transaction) => void;
   onUnlinkReimbursement: (tx: Transaction) => void;
   onContextMenu?: (e: React.MouseEvent, tx: Transaction) => void;
-  onDelete: () => void | Promise<void>;
+  onDelete: (id: string) => void | Promise<void>;
 }
 
-export function TransactionRow({
+/** Memoised: ticking one checkbox must not re-render a page of 100 rows. */
+export const TransactionRow = memo(function TransactionRow({
   tx,
   layout,
   categories,
@@ -131,7 +132,6 @@ export function TransactionRow({
   categoryFilters,
   onToggleSelect,
   onOpen,
-  onOpenSplit,
   onAddToPot,
   onRemoveFromPot,
   onReimburse,
@@ -150,7 +150,7 @@ export function TransactionRow({
   );
   const saving = categorizing || potSaving;
   // Phones have no checkbox column: press and hold a row to start selecting.
-  const longPress = useLongPress(onToggleSelect);
+  const longPress = useLongPress(() => onToggleSelect(tx.id));
   const isTransfer = tx.type === "internal_transfer";
   const isReimbursement = tx.type === "reimbursement";
   // A split parent carries no pot of its own — the pot endpoint refuses a
@@ -208,8 +208,8 @@ export function TransactionRow({
           {...longPress.handlers}
           onClick={() => {
             if (longPress.consumeLongPress()) return;
-            if (selecting) onToggleSelect();
-            else onOpen();
+            if (selecting) onToggleSelect(tx.id);
+            else onOpen(tx);
           }}
           onContextMenu={(e) => {
             // A held finger already selected the row; only a mouse gets the menu.
@@ -224,7 +224,7 @@ export function TransactionRow({
             <span onClick={(e) => e.stopPropagation()} className="flex shrink-0 animate-in fade-in zoom-in-75 duration-150">
               <Checkbox
                 checked={selected}
-                onCheckedChange={onToggleSelect}
+                onCheckedChange={() => onToggleSelect(tx.id)}
                 aria-label={t("tx.row.selectTransaction")}
                 className="h-6 w-6 rounded-full [&_svg]:h-4 [&_svg]:w-4"
               />
@@ -345,7 +345,7 @@ export function TransactionRow({
           </div>
         </div>
         {splits.length > 0 && (
-          <SplitChildCards splits={splits} onOpen={onOpenSplit} onContextMenu={onContextMenu} />
+          <SplitChildCards splits={splits} onOpen={onOpen} onContextMenu={onContextMenu} />
         )}
       </>
     );
@@ -358,13 +358,13 @@ export function TransactionRow({
         className={`cursor-pointer ${isReimbursement || isInPot ? "opacity-60" : ""} ${
           saving ? SAVING_ROW : ""
         }`}
-        onClick={onOpen}
+        onClick={() => onOpen(tx)}
         onContextMenu={(e) => onContextMenu?.(e, tx)}
       >
         <TableCell onClick={(e) => e.stopPropagation()}>
           <Checkbox
             checked={selected}
-            onCheckedChange={onToggleSelect}
+            onCheckedChange={() => onToggleSelect(tx.id)}
             aria-label={t("tx.row.selectTransaction")}
           />
         </TableCell>
@@ -537,7 +537,7 @@ export function TransactionRow({
                 promises, and the server refuses it. It reaches this layout
                 when the list is narrowed to a pot it belongs to. */}
             {!tx.parentTransactionId && (
-              <ConfirmDeleteButton onConfirm={onDelete} label={t("tx.row.deleteTransaction")} />
+              <ConfirmDeleteButton onConfirm={() => onDelete(tx.id)} label={t("tx.row.deleteTransaction")} />
             )}
           </div>
         </TableCell>
@@ -546,13 +546,13 @@ export function TransactionRow({
         <SplitChildTableRows
           splits={splits}
           showCreator={showCreator}
-          onOpen={onOpenSplit}
+          onOpen={onOpen}
           actions={splitActions}
         />
       )}
     </>
   );
-}
+});
 
 interface PotRowProps {
   pot: Pot;
