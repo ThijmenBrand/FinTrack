@@ -171,8 +171,8 @@ export const transactions = sqliteTable("transactions", {
   // `categoryId`, so the category stays the thing every aggregate groups by —
   // nothing sums on this column.
   //
-  // No onDelete, for the same reason parentTransactionId has none: hosted
-  // libsql may not enforce it. A sub-line deleted from the budget leaves an id
+  // No onDelete, for the same reason parentTransactionId has none: we
+  // don't rely on it. A sub-line deleted from the budget leaves an id
   // here that resolves to no name, and the row reads as its main category
   // alone.
   // ponytail: no subLineLabel twin of categoryLabel — a planning label is not
@@ -223,9 +223,8 @@ export const transactions = sqliteTable("transactions", {
   // categories and must sum exactly to the parent amount.
   //
   // Migration 0020 DOES declare `ON DELETE cascade` on this column, but never
-  // rely on it: hosted libsql doesn't guarantee `foreign_keys=ON`, so the
-  // cascade may simply not fire. Children are removed explicitly by the code
-  // that deletes a parent (DELETE /api/transactions, and applySplit when
+  // rely on it: it only fires on a connection with `foreign_keys=ON`.
+  // Children are removed explicitly by the code that deletes a parent (DELETE /api/transactions, and applySplit when
   // re-splitting); the constraint is a backstop, not the mechanism. No
   // onDelete is mirrored here so nobody reads this as the guarantee it isn't.
   parentTransactionId: text("parent_transaction_id").references(
@@ -735,7 +734,7 @@ export const transactionGroups = sqliteTable("transaction_groups", {
 // A pot's spending plan (e.g. Vacation → Flights, Hotel, Food). Top-level
 // lines sum to the pot's targetAmount, which doubles as the budget total; a
 // line may have one level of sub-lines, and then its amount is their sum.
-// Cascades are declared but not relied on (hosted libsql doesn't guarantee
+// Cascades are declared but not relied on (they need
 // `foreign_keys=ON`): pot, category and user deletes clean these up in code.
 export const potBudgetLines = sqliteTable("pot_budget_lines", {
   id: text("id")
@@ -864,7 +863,7 @@ export const transactionAttachments = sqliteTable("transaction_attachments", {
   // POST /api/attachments).
   //
   // As with parentTransactionId, the `ON DELETE cascade` the migration
-  // declares is a backstop, not the mechanism: hosted libsql doesn't guarantee
+  // declares is a backstop, not the mechanism: it needs
   // `foreign_keys=ON`, and the blob has to be deleted by code anyway, so
   // DELETE /api/transactions removes these rows explicitly.
   transactionId: text("transaction_id").references(() => transactions.id, {
@@ -914,7 +913,7 @@ export const tags = sqliteTable("tags", {
 // matching transactions.user_id, so the tenant guard has a column to check.
 //
 // As everywhere else in this schema, the migration's `ON DELETE cascade` is a
-// backstop rather than the mechanism — hosted libsql doesn't guarantee
+// backstop rather than the mechanism — it needs
 // `foreign_keys=ON`. Rows are removed explicitly by the paths that delete a
 // transaction or its split children (see clearTransactionTags).
 export const transactionTags = sqliteTable("transaction_tags", {

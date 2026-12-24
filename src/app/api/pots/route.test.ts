@@ -423,7 +423,7 @@ describe("PUT /api/pots", () => {
 });
 
 /**
- * Hosted libsql doesn't promise `foreign_keys=ON`, so the cleanup has to be
+ * The code doesn't rely on `foreign_keys=ON`, so the cleanup has to be
  * explicit — and only a connection without FKs can tell explicit cleanup from
  * the cascades doing it. Off for the app's connection while `run` runs.
  */

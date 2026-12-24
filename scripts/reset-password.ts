@@ -1,33 +1,18 @@
 /**
- * Reset password for a user in the deployed Turso database.
+ * Reset password for a user in the SQLite database (data/finance.db).
  *
  * Usage:
  *   npx tsx scripts/reset-password.ts
  *
- * Requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN env vars
- * (reads from .env automatically via dotenv).
+ * Run it from the repo root, on the machine that holds the database file.
  */
 
 import readline from "readline";
 import fs from "fs";
-import path from "path";
 import { createClient } from "@libsql/client";
+import { databasePath } from "../src/db/path";
 import { hashPassword } from "../src/lib/password-hash";
 import { validatePassword } from "../src/lib/validation";
-
-// Load .env manually
-const envPath = path.resolve(import.meta.dirname ?? __dirname, "..", ".env");
-if (fs.existsSync(envPath)) {
-  for (const line of fs.readFileSync(envPath, "utf-8").split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const idx = trimmed.indexOf("=");
-    if (idx === -1) continue;
-    const key = trimmed.slice(0, idx).trim();
-    const val = trimmed.slice(idx + 1).trim();
-    if (!process.env[key]) process.env[key] = val;
-  }
-}
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -74,17 +59,14 @@ function prompt(question: string, hidden = false): Promise<string> {
 // ── Main ─────────────────────────────────────────────────────
 
 async function main() {
-  const url = process.env.TURSO_DATABASE_URL?.trim();
-  const authToken = process.env.TURSO_AUTH_TOKEN?.trim();
-
-  if (!url || !authToken) {
-    console.error(
-      "Error: TURSO_DATABASE_URL and TURSO_AUTH_TOKEN must be set in .env",
-    );
+  const file = databasePath();
+  // createClient would silently create an empty database here.
+  if (!fs.existsSync(file)) {
+    console.error(`Error: no database at ${file}. Run this from the repo root.`);
     process.exit(1);
   }
 
-  const client = createClient({ url, authToken });
+  const client = createClient({ url: `file:${file}`, timeout: 5_000 });
 
   // List users
   const users = await client.execute(

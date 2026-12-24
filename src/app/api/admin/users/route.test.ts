@@ -1,6 +1,6 @@
 /**
- * Deleting a user removes their pot budget rows by hand: hosted libsql doesn't
- * promise `foreign_keys=ON`, so the cascades on user_id may never fire. The
+ * Deleting a user removes their pot budget rows by hand: the code doesn't
+ * rely on `foreign_keys=ON`, without which the cascades never fire. The
  * test runs with FKs off to prove the explicit deletes do the work.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";

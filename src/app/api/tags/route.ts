@@ -157,9 +157,9 @@ export async function DELETE(request: NextRequest) {
     if (!doomed.length) return apiError("api.tagNotFound", 404);
     const doomedIds = doomed.map((t) => t.id);
 
-    // Links first, and explicitly: `foreign_keys=ON` isn't guaranteed on
-    // hosted libsql, so the cascade may simply not fire and leave rows
-    // pointing at a tag that no longer exists.
+    // Links first, and explicitly: we don't rely on `foreign_keys=ON`,
+    // and without it the cascade doesn't fire and leaves rows pointing
+    // at a tag that no longer exists.
     await db
       .delete(transactionTags)
       .where(and(inArray(transactionTags.tagId, doomedIds), eq(transactionTags.userId, userId)));

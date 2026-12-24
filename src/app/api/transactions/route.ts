@@ -240,9 +240,7 @@ export async function GET(request: NextRequest) {
     orderBy.push(sql`"transactions"."rowid" ASC`);
 
     // Every read below is built first and sent together in ONE `db.batch`
-    // further down. Against hosted libsql each awaited statement is a network
-    // round trip, and this endpoint used to make six of them in sequence —
-    // that, not the SQL itself, was most of the time the page spent loading.
+    // further down.
 
     // Total count for the pagination footer.
     const countQuery = db
@@ -279,7 +277,7 @@ export async function GET(request: NextRequest) {
         categoryColor: categories.color,
         categoryIcon: categories.icon,
         // Correlated rather than joined: the id survives the sub-line being
-        // deleted from the budget (no cascade is guaranteed on hosted libsql),
+        // deleted from the budget (we don't rely on cascades),
         // and a line that resolves to nothing simply reads as no sub-category.
         //
         // The category check is the load-bearing half. `sub_line_id` only ever
@@ -911,7 +909,7 @@ export async function DELETE(request: NextRequest) {
       }
     }
 
-    // Split children first: `foreign_keys=ON` isn't guaranteed on libsql, so a
+    // Split children first: we don't rely on `foreign_keys=ON`, so a
     // split parent's children — and any reimbursement links pointing at them —
     // are removed explicitly. A stale link would keep inflating the pro-rata
     // divisor in effectiveExpenseAmount() forever.
@@ -936,8 +934,8 @@ export async function DELETE(request: NextRequest) {
       ));
     }
 
-    // Tag links go before the rows they hang off: `foreign_keys=ON` is not
-    // guaranteed on hosted libsql, so the cascade may never fire and leave a
+    // Tag links go before the rows they hang off: we don't rely on
+    // `foreign_keys=ON`, and without it the cascade never fires and leaves a
     // link pointing at a transaction that no longer exists.
     await clearTransactionTags(db, deleteIds, ownerIds);
 

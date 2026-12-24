@@ -101,10 +101,8 @@ export async function getYearlyBudgetView(
   // reads stay reads. The owner's own visit freezes as before.
   freeze: boolean = true,
 ): Promise<YearlyBudgetView> {
-  // Every read this view needs, in ONE round trip. They were three levels of
-  // nested `Promise.all`, which is not three waves of waiting — the leaves all
-  // fire at once — but it is seven HTTP requests to a remote database for
-  // seven answers that depend on nothing, where one will do.
+  // Every read this view needs, in ONE batch: seven answers that depend on
+  // nothing else.
   const [
     allocations,
     frozenRows,

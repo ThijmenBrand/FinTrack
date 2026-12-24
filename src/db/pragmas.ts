@@ -7,10 +7,8 @@ import { adminDb } from "./index";
  * writer proceed side by side instead of locking each other out; the busy
  * timeout (set on the client, see getClient) waits out a held lock rather than
  * failing at once. WAL is a property of the database file, so setting it once
- * from either process is enough — it is a no-op on Turso.
+ * from either process is enough.
  */
 export async function enableWal(): Promise<void> {
-  const url = process.env.TURSO_DATABASE_URL?.trim();
-  if (url && !url.startsWith("file:")) return;
   await adminDb.run(sql`PRAGMA journal_mode = WAL`).catch(() => {});
 }

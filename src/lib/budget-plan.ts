@@ -153,7 +153,7 @@ export interface BudgetScope {
 
 export async function resolveBudgetScope(userId: string): Promise<BudgetScope> {
   // One preferences read: resolveMainPlan would fetch them again for the very
-  // same row, and against a remote DB that is a wasted round trip on the
+  // same row, and that is a wasted query on the
   // dashboard's critical path.
   const prefs = await getUserPreferences(userId);
   const chosen = prefs.mainBudgetPlanId
