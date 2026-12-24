@@ -196,6 +196,8 @@ export interface Transaction {
   effectiveAmount: number;
   reimbursementCount: number;
   reimbursedTotal: number;
+  /** On a repayment: how many expenses it is shared over, in equal parts. */
+  repaidExpenseCount?: number;
   groupId: string | null;
   groupName: string | null;
   recurringTransactionId: string | null;
@@ -214,6 +216,8 @@ export interface Transaction {
   parentTransactionId: string | null;
   /** True on a split's pure-wrapper parent row — it carries no category of its own. */
   isSplitParent: boolean;
+  /** On a split child: the amount of the payment it is a part of. */
+  parentAmount?: number | null;
   /** A split parent's children, joined the same as top-level rows. Absent/undefined on non-parents. */
   splits?: Transaction[];
   /** Free-form labels on the row, alphabetical. Always present, often empty. */

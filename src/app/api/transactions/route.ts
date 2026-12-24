@@ -9,7 +9,7 @@ import {
   recurringTransactions,
   budgetSubLines,
 } from "@/db/schema";
-import { eq, desc, asc, and, gte, lte, or, sql, inArray, notInArray, isNull, isNotNull, type SQL } from "drizzle-orm";
+import { eq, desc, asc, and, gte, lte, ne, or, sql, inArray, notInArray, isNull, isNotNull, type SQL } from "drizzle-orm";
 import { withUser } from "@/lib/auth";
 import { logDataEvent } from "@/lib/audit";
 import { collectOrphanAttachments } from "@/lib/attachment-store";
@@ -25,6 +25,7 @@ import { subLineCategories } from "@/lib/budget-sub-lines";
 import { validPotCategory } from "@/lib/pot-budget-db";
 import { findRecurringForRow } from "@/lib/recurring-match";
 import {
+  outsideEveryPot,
   parentHasChildInCategories,
   parentHasUncategorizedChild,
 } from "@/lib/split-list";
@@ -58,6 +59,11 @@ export async function GET(request: NextRequest) {
     const groupId = searchParams.get("groupId");
     const types = searchParams.getAll("type").filter(Boolean);
     const search = searchParams.get("search");
+    // A search of which only the typed period counts: a pot's panel lists all
+    // of its rows for "last week", whatever else the search asks for.
+    const periodOf = searchParams.get("periodOf");
+    // One row, for the dialog that has it open. Parts count as rows here.
+    const id = searchParams.get("id");
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
     const categoryIds = searchParams.getAll("categoryId").filter(Boolean);
@@ -75,6 +81,10 @@ export async function GET(request: NextRequest) {
     // ask for the flat view: split children as rows of their own, wrapper
     // parents gone. See `splitVisibility` below.
     const flattenSplits = searchParams.get("flattenSplits") === "true";
+    // The "by pot" view lists each pot on its own and asks for the rest here.
+    // Narrows the rows and their count only: `totals` and `potTotals` keep
+    // covering everything, since the pots are on screen beside this list.
+    const noPot = searchParams.get("noPot") === "true";
 
     // Account/date scope, shared by the list filters and the pot-net totals
     // below. Kept separate from the row-level filters (type, category, search)
@@ -88,21 +98,25 @@ export async function GET(request: NextRequest) {
     if (groupId) scopeConditions.push(eq(transactions.groupId, groupId));
     if (dateFrom) scopeConditions.push(gte(transactions.date, dateFrom));
     if (dateTo) scopeConditions.push(lte(transactions.date, dateTo));
+    if (id) scopeConditions.push(eq(transactions.id, id));
 
     let searchReading: SearchReading | null = null;
     let searchIds: string[] | null = null;
-    if (search?.trim()) {
+    const searchText = search?.trim() ? search : periodOf;
+    if (searchText?.trim()) {
       // "Last week" is the searcher's, not the server's: around midnight the
       // two can be on different days.
       const today = searchParams.get("today");
       const { financialMonthStartDay } = await getUserPreferences(userId);
-      const parsed = parseSearch(search, {
+      const parsed = parseSearch(searchText, {
         today: isIsoDate(today) ? today : toIsoDate(new Date()),
         startDay: financialMonthStartDay,
       });
-      const result = searchTransactions(parsed, await loadSearchDocs(userId));
-      searchReading = result.reading;
-      searchIds = result.ids;
+      if (searchText === search) {
+        const result = searchTransactions(parsed, await loadSearchDocs(userId));
+        searchReading = result.reading;
+        searchIds = result.ids;
+      }
       // A typed period scopes like the period filter does, so a pot's net
       // covers that period and not the pot's whole life.
       if (parsed.ranges.length) {
@@ -211,9 +225,13 @@ export async function GET(request: NextRequest) {
     //     them while the pot's totals counted them.
     const flatSplitRows =
       Boolean(nearDate) || Boolean(reimbursesExpenseId) || flattenSplits || Boolean(groupId);
-    const splitVisibility = flatSplitRows
-      ? eq(transactions.isSplitParent, false)
-      : isNull(transactions.parentTransactionId);
+    const splitVisibility = id
+      ? undefined
+      : noPot
+        ? outsideEveryPot(userId)
+        : flatSplitRows
+          ? eq(transactions.isSplitParent, false)
+          : isNull(transactions.parentTransactionId);
     const whereClause = and(...conditions, splitVisibility);
 
     // Determine sort column
@@ -365,6 +383,12 @@ export async function GET(request: NextRequest) {
            WHERE rl.expense_id = ${transactions.id}),
           0
         )`,
+        // How many expenses this repayment covers: each carries an equal share
+        // of it, so a ledger under one expense divides by this to add up.
+        repaidExpenseCount: sql<number>`(
+          SELECT COUNT(*) FROM reimbursement_links rl
+          WHERE rl.reimbursement_id = ${transactions.id}
+        )`,
         groupId: transactions.groupId,
         groupName: sql<string | null>`(
           SELECT g.name FROM transaction_groups g
@@ -412,6 +436,11 @@ export async function GET(request: NextRequest) {
         createdAt: transactions.createdAt,
         parentTransactionId: transactions.parentTransactionId,
         isSplitParent: transactions.isSplitParent,
+        // What the whole payment was, for a part listed without its parent.
+        parentAmount: sql<number | null>`(
+          SELECT p.amount FROM transactions p
+          WHERE p.id = ${transactions.parentTransactionId} AND p.user_id = "transactions"."user_id"
+        )`,
     };
     // Pick the page's ids first, then decorate only those rows: SQLite computes
     // the select list before it sorts, so with the filters inline every
@@ -444,7 +473,7 @@ export async function GET(request: NextRequest) {
     // figures; these totals deliberately cover the filtered range instead.
     //
     // Expenses are reimbursement-adjusted (same `effectiveExpenseAmount` the
-    // rows and /api/insights use) so the card matches the struck-through amounts
+    // rows and /api/insights use) so the card matches the net amounts
     // in the table below it. Because reimbursements are already netted off the
     // expenses here, they must NOT be added to `net` again on top.
     const directSumQuery = db
@@ -478,21 +507,29 @@ export async function GET(request: NextRequest) {
     // pot's whole lifetime: a pot with one member in July must not drag its
     // January spending into a July total. Mirrors /api/insights
     // `potSpendingPerPot`, including the internal-transfer exclusion — moving
-    // money into a pot isn't spending it. `memberCount` vs `totalMemberCount`
+    // money into a pot isn't spending it. Transfers are members all the same, so
+    // they do count as such (unless the list hides them): a pot that was only
+    // paid into is still a pot in view. `memberCount` vs `totalMemberCount`
     // tells the UI whether the range covers the whole pot.
+    const hideTransfers = excludeTypes.includes("internal_transfer");
     const potNetQuery = db
       .select({
         groupId: transactions.groupId,
-        net: sql<number>`COALESCE(SUM(${transactions.amount}), 0)`,
+        // The same for every row of a pot, as below.
+        ownerId: transactions.userId,
+        net: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} != 'internal_transfer' THEN ${transactions.amount} ELSE 0 END), 0)`,
         memberCount: sql<number>`COUNT(*)`,
         // Correlated to the row's owner, not the caller: a pot on a shared
         // account belongs to the account owner. Every row in a group shares
         // one pot (hence one owner), so the bare column is deterministic.
+        // Both spelled out: this query has no join, so Drizzle would render the
+        // columns bare, and a bare group_id in here is t2's own — which made
+        // every pot count the members of all of them.
         totalMemberCount: sql<number>`(
           SELECT COUNT(*) FROM transactions t2
-          WHERE t2.group_id = ${transactions.groupId}
+          WHERE t2.group_id = "transactions"."group_id"
             AND t2.user_id = "transactions"."user_id"
-            AND t2.type != 'internal_transfer'
+            ${hideTransfers ? sql`AND t2.type != 'internal_transfer'` : sql``}
         )`,
       })
       .from(transactions)
@@ -500,7 +537,7 @@ export async function GET(request: NextRequest) {
         and(
           ...scopeConditions,
           inArray(transactions.groupId, filteredPotIds),
-          sql`${transactions.type} != 'internal_transfer'`
+          hideTransfers ? ne(transactions.type, "internal_transfer") : undefined,
         )
       )
       .groupBy(transactions.groupId);
@@ -570,9 +607,15 @@ export async function GET(request: NextRequest) {
     let income = directSum?.totalIncome || 0;
     let expense = directSum?.totalExpense || 0;
     const transfers = directSum?.totalTransfers || 0;
-    for (const { net: potNet } of potNetRows) {
-      if (potNet > 0 && wantIncome) income += potNet;
-      else if (potNet < 0 && wantExpense) expense += potNet;
+    // What the rows outside every pot add to the net: with the nets of the
+    // caller's own pots this makes the "by pot" view add up to it. Someone
+    // else's pot has no panel there, so its rows (and its net) belong here.
+    let noPotNet = income + expense + transfers;
+    for (const { net: potNet, ownerId } of potNetRows) {
+      if (potNet > 0 ? !wantIncome : !wantExpense) continue;
+      if (potNet > 0) income += potNet;
+      else expense += potNet;
+      if (ownerId !== userId) noPotNet += potNet;
     }
     const net = income + expense + transfers;
 
@@ -596,6 +639,7 @@ export async function GET(request: NextRequest) {
         totalMemberCount: r.totalMemberCount,
         isPartial: r.memberCount < r.totalMemberCount,
       })),
+      noPotNet,
       totals: {
         income,
         expense,

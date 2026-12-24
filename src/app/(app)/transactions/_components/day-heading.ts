@@ -34,3 +34,35 @@ export function formatDayHeading(
   }).format(date);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
+
+/**
+ * The desktop list's left rail: "Wed 23" with the month under it, and the
+ * year only once it isn't this year. Said once per day, not once per row.
+ */
+export function formatRailDay(
+  day: string,
+  now: Date,
+  intlLocale: string,
+): { day: string; month: string } {
+  const date = parseDay(day);
+  const weekday = new Intl.DateTimeFormat(intlLocale, { weekday: "short" }).format(date);
+  return {
+    day: `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${date.getDate()}`,
+    month: new Intl.DateTimeFormat(intlLocale, {
+      month: "short",
+      ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+    }).format(date),
+  };
+}
+
+/** Consecutive rows of the same day, in the order they came. */
+export function groupByDay<T extends { date: string }>(rows: T[]): { day: string; rows: T[] }[] {
+  const days: { day: string; rows: T[] }[] = [];
+  for (const row of rows) {
+    const day = row.date.slice(0, 10);
+    const last = days[days.length - 1];
+    if (last?.day === day) last.rows.push(row);
+    else days.push({ day, rows: [row] });
+  }
+  return days;
+}

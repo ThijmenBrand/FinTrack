@@ -10,6 +10,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useI18n } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils";
+import { COL, LIST_TABLE } from "./columns";
 
 /** Rows on a first paint: enough to fill the fold, not a whole page of 25. */
 const ROWS = 8;
@@ -21,48 +23,60 @@ const WIDTHS = ["w-40", "w-52", "w-32", "w-48", "w-36", "w-56", "w-44", "w-28"];
  * Placeholder body for the desktop table while the first page loads. Mirrors
  * `TransactionRow`'s cells one for one, so the real rows land in the same
  * columns without the table re-flowing — count the cells against it if a
- * column is ever added there.
+ * column is ever added there. The date shows on every third row, the way a
+ * day is named once and not per row.
  */
 export function TransactionRowsSkeleton({
-  showCreator,
+  showCreator = false,
+  simple = false,
   rows = ROWS,
 }: {
-  showCreator: boolean;
+  showCreator?: boolean;
+  simple?: boolean;
   rows?: number;
 }) {
   return (
     <>
       {Array.from({ length: rows }, (_, i) => (
-        <TableRow key={i} className="hover:bg-transparent">
-          <TableCell>
-            <Skeleton className="h-4 w-4 rounded-sm" />
-          </TableCell>
+        <TableRow
+          key={i}
+          className={cn("border-b-0 first:border-t-0 hover:bg-transparent", i % 3 === 0 && "border-t")}
+        >
+          {!simple && (
+            <TableCell className={COL.check}>
+              <Skeleton className="h-4 w-4 rounded-sm" />
+            </TableCell>
+          )}
           {showCreator && (
-            <TableCell>
+            <TableCell className={COL.creator}>
               <Skeleton className="h-6 w-6 rounded-full" />
             </TableCell>
           )}
-          <TableCell className="whitespace-nowrap">
-            <Skeleton className="h-4 w-20" />
+          <TableCell className={COL.date}>
+            {i % 3 === 0 && <Skeleton className="h-4 w-12" />}
           </TableCell>
-          <TableCell>
-            <Skeleton className={`h-4 max-w-full ${WIDTHS[i % WIDTHS.length]}`} />
+          <TableCell className={COL.name}>
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+              <Skeleton className={`h-4 max-w-full ${WIDTHS[i % WIDTHS.length]}`} />
+            </div>
           </TableCell>
-          <TableCell className="hidden 2xl:table-cell">
-            <Skeleton className="h-4 w-16" />
+          {!simple && (
+            <TableCell className={COL.account}>
+              <Skeleton className="h-4 w-16" />
+            </TableCell>
+          )}
+          <TableCell className={COL.category}>
+            <Skeleton className="h-4 w-28 max-w-full" />
           </TableCell>
-          <TableCell>
-            <Skeleton className="h-8 w-28 rounded-md" />
-          </TableCell>
-          <TableCell className="hidden 2xl:table-cell">
-            <Skeleton className="h-5 w-16 rounded-full" />
-          </TableCell>
-          <TableCell className="text-right">
+          <TableCell className={cn(COL.amount, simple && "pr-4")}>
             <Skeleton className="ml-auto h-4 w-20" />
           </TableCell>
-          <TableCell>
-            <Skeleton className="h-7 w-7 rounded-md" />
-          </TableCell>
+          {!simple && (
+            <TableCell className={COL.menu}>
+              <Skeleton className="h-7 w-7 rounded-md" />
+            </TableCell>
+          )}
         </TableRow>
       ))}
     </>
@@ -74,37 +88,13 @@ export function TransactionCardsSkeleton({ rows = ROWS }: { rows?: number }) {
   return (
     <div className="divide-y">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 px-4 py-3">
-          <Skeleton className="h-4 w-4 shrink-0 rounded-sm" />
-          <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+        <div key={i} className="flex min-h-[4.25rem] items-center gap-3 px-4 py-2.5">
+          <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
           <div className="min-w-0 flex-1 space-y-1.5">
             <Skeleton className={`h-4 max-w-full ${WIDTHS[i % WIDTHS.length]}`} />
             <Skeleton className="h-3 w-28" />
           </div>
           <Skeleton className="h-4 w-16 shrink-0" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
- * Simple mode's list rows: category icon, description, date, category pill,
- * amount — the same flex grid `SimpleTransactionList` lays its rows on.
- */
-export function SimpleRowsSkeleton({ rows = ROWS }: { rows?: number }) {
-  return (
-    <div className="divide-y">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 px-4 py-3">
-          <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <Skeleton className={`h-4 max-w-full ${WIDTHS[i % WIDTHS.length]}`} />
-            <Skeleton className="h-3 w-24 sm:hidden" />
-          </div>
-          <Skeleton className="hidden h-4 w-20 shrink-0 sm:block" />
-          <Skeleton className="hidden h-8 w-28 shrink-0 rounded-md sm:block" />
-          <Skeleton className="ml-auto h-4 w-16 shrink-0" />
         </div>
       ))}
     </div>
@@ -157,23 +147,22 @@ export function TransactionsPageSkeleton() {
           <Skeleton className="hidden h-9 w-[130px] sm:block" />
         </div>
         <div className="hidden md:block">
-          <Table>
+          <Table className={LIST_TABLE}>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[36px]">
+                <TableHead className={COL.check}>
                   <Skeleton className="h-4 w-4 rounded-sm" />
                 </TableHead>
-                <TableHead className="whitespace-nowrap">{t("common.date")}</TableHead>
-                <TableHead>{t("common.description")}</TableHead>
-                <TableHead className="hidden 2xl:table-cell">{t("common.account")}</TableHead>
-                <TableHead>{t("common.category")}</TableHead>
-                <TableHead className="hidden 2xl:table-cell">{t("common.type")}</TableHead>
-                <TableHead className="text-right whitespace-nowrap">{t("common.amount")}</TableHead>
-                <TableHead className="w-[50px]" />
+                <TableHead className={COL.date}>{t("common.date")}</TableHead>
+                <TableHead className={COL.name}>{t("common.description")}</TableHead>
+                <TableHead className={COL.account}>{t("common.account")}</TableHead>
+                <TableHead className={COL.category}>{t("common.category")}</TableHead>
+                <TableHead className={COL.amount}>{t("common.amount")}</TableHead>
+                <TableHead className={COL.menu} />
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TransactionRowsSkeleton showCreator={false} />
+              <TransactionRowsSkeleton />
             </TableBody>
           </Table>
         </div>

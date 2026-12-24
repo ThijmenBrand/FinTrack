@@ -36,6 +36,7 @@ import {
   Search,
   Split,
   Wallet,
+  Undo2,
 } from "lucide-react";
 import { useCategorizeTransaction, useUpdateTransactionNotes } from "@/hooks/use-transactions";
 import {
@@ -49,10 +50,13 @@ import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { MAX_NOTE_LENGTH, MAX_USERNAME_LENGTH, sanitizeNote } from "@/lib/validation";
 import type { Transaction, Category } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
+import { displayPot } from "@/lib/split-pot";
 
 export interface ContextMenuState {
   x: number;
   y: number;
+  /** The button it was opened from; unset for a right-click. */
+  returnFocus?: HTMLElement;
   tx: Transaction;
 }
 
@@ -64,6 +68,7 @@ interface TransactionContextMenuProps {
   onAddToPot: (tx: Transaction) => void;
   onRemoveFromPot: (tx: Transaction) => void;
   onReimburse: (tx: Transaction) => void;
+  onUnlinkReimbursement: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
   onFilterByCategory: (tx: Transaction) => void;
   onFilterByName: (tx: Transaction) => void;
@@ -105,6 +110,7 @@ export function TransactionContextMenu({
   onAddToPot,
   onRemoveFromPot,
   onReimburse,
+  onUnlinkReimbursement,
   onDelete,
   onFilterByCategory,
   onFilterByName,
@@ -116,6 +122,9 @@ export function TransactionContextMenu({
   const { t } = useI18n();
   const categorize = useCategorizeTransaction();
   const tx = menu?.tx;
+  // The row's own pot, or the one all of a split's parts share: the page
+  // clears the parts behind it.
+  const pot = tx ? displayPot(tx) : null;
   // Same order as CategoryPicker: the row account's budget plan first. A menu
   // rather than the picker itself — a right-click is for the quick pick, and
   // the row's own category control is one click away for search and create.
@@ -157,7 +166,18 @@ export function TransactionContextMenu({
         />
       </DropdownMenuTrigger>
       {tx && (
-        <DropdownMenuContent align="start" sideOffset={0} className="w-52">
+        <DropdownMenuContent
+          align="start"
+          sideOffset={0}
+          className="w-56"
+          // The trigger is an empty span at the cursor; a menu opened from a
+          // row's button hands the focus back to that button.
+          onCloseAutoFocus={(e) => {
+            if (!menu?.returnFocus?.isConnected) return;
+            e.preventDefault();
+            menu.returnFocus.focus();
+          }}
+        >
           <DropdownMenuItem onSelect={() => onAddNote(tx)}>
             <StickyNote />
             {tx.notes ? t("tx.menu.editNote") : t("tx.menu.addNote")}
@@ -279,7 +299,21 @@ export function TransactionContextMenu({
                     : t("tx.row.markReimbursement")}
                 </DropdownMenuItem>
               )}
+              {/* Without this a linked split part is stuck: being linked is
+                  what locks its split against editing and undoing. */}
+              {tx.type === "reimbursement" && (
+                <DropdownMenuItem onSelect={() => onUnlinkReimbursement(tx)}>
+                  <Undo2 />
+                  {t("tx.row.unlinkReimbursement")}
+                </DropdownMenuItem>
+              )}
             </>
+          )}
+          {tx.isSplitParent && pot && (
+            <DropdownMenuItem onSelect={() => onRemoveFromPot(tx)}>
+              <Minus />
+              {t("tx.row.removeFromPot")}
+            </DropdownMenuItem>
           )}
           {tx.isSplitParent ? (
             <>
