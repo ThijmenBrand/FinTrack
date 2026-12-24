@@ -30,6 +30,10 @@ interface GraphInput {
   todayIso: string;
 }
 
+/** One point per day, where the day ended: a day of ten payments is one step, not a stack of dots. */
+const dayEnds = (series: readonly SaldoPoint[]) =>
+  series.filter((p, i) => p.date !== series[i + 1]?.date);
+
 const byDate = <T extends { date: string }>(rows: readonly T[]) =>
   [...rows].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -57,7 +61,7 @@ export function potGraph(input: GraphInput): PotGraph {
       spent -= t.amount;
       series.push({ date: t.date, value: Math.round(spent * 100) / 100 });
     }
-    return { series, target: targetAmount };
+    return { series: dayEnds(series), target: targetAmount };
   }
 
   const series: SaldoPoint[] = [];
@@ -66,5 +70,5 @@ export function potGraph(input: GraphInput): PotGraph {
     running += t.amount;
     series.push({ date: t.date, value: running });
   }
-  return { series, target: null };
+  return { series: dayEnds(series), target: null };
 }

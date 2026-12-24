@@ -28,8 +28,6 @@ interface TransactionFilters {
   sortBy?: string;
   sortOrder?: string;
   search?: string;
-  /** A search of which only the typed period ("last week") narrows the rows. */
-  periodOf?: string;
   accountId?: string;
   groupId?: string;
   categoryIds?: string[];
@@ -40,8 +38,6 @@ interface TransactionFilters {
   dateFrom?: string;
   dateTo?: string;
   uncategorized?: boolean;
-  /** Only the rows outside every pot; totals still cover everything. */
-  noPot?: boolean;
 }
 
 interface TransactionsResponse {
@@ -51,7 +47,6 @@ interface TransactionsResponse {
   /** How the free-text search was understood; null without one. */
   search?: SearchReading | null;
   potTotals?: PotRangeTotal[];
-  noPotNet?: number;
   totals?: { income: number; expense: number; transfers: number; reimbursements: number; net: number };
 }
 
@@ -65,9 +60,8 @@ export function useTransactions(filters: TransactionFilters) {
   if (filters.sortBy) params.set("sortBy", filters.sortBy);
   if (filters.sortOrder) params.set("sortOrder", filters.sortOrder);
   if (filters.search) params.set("search", filters.search);
-  if (filters.periodOf) params.set("periodOf", filters.periodOf);
   // "Yesterday" is counted from here, not from the server's clock.
-  if (filters.search || filters.periodOf) params.set("today", toIsoDate(new Date()));
+  if (filters.search) params.set("today", toIsoDate(new Date()));
   if (filters.accountId) params.set("accountId", filters.accountId);
   if (filters.groupId) params.set("groupId", filters.groupId);
   filters.categoryIds?.forEach((id) => params.append("categoryId", id));
@@ -78,7 +72,6 @@ export function useTransactions(filters: TransactionFilters) {
   if (filters.dateFrom) params.set("dateFrom", filters.dateFrom);
   if (filters.dateTo) params.set("dateTo", filters.dateTo);
   if (filters.uncategorized) params.set("uncategorized", "true");
-  if (filters.noPot) params.set("noPot", "true");
 
   return useQuery({
     queryKey: ["transactions", filters],

@@ -16,19 +16,16 @@ export function TransactionDays({
   transactions,
   layout,
   byDay,
-  headings = true,
   renderRow,
 }: {
   transactions: Transaction[];
   layout: RowLayout;
   /** True while the list is sorted by date. */
   byDay: boolean;
-  /** Off where the phone list is too short a section for day headings. */
-  headings?: boolean;
   renderRow: (tx: Transaction, date: RowDate) => ReactNode;
 }) {
   const { t, formatDate, intlLocale } = useI18n();
-  if (!byDay || (layout === "card" && !headings)) {
+  if (!byDay) {
     const rows = transactions.map((tx) => renderRow(tx, "full"));
     return layout === "card" ? <div className="divide-y">{rows}</div> : <>{rows}</>;
   }

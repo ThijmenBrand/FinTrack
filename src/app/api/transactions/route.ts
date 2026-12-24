@@ -25,7 +25,6 @@ import { subLineCategories } from "@/lib/budget-sub-lines";
 import { validPotCategory } from "@/lib/pot-budget-db";
 import { findRecurringForRow } from "@/lib/recurring-match";
 import {
-  outsideEveryPot,
   parentHasChildInCategories,
   parentHasUncategorizedChild,
 } from "@/lib/split-list";
@@ -59,9 +58,6 @@ export async function GET(request: NextRequest) {
     const groupId = searchParams.get("groupId");
     const types = searchParams.getAll("type").filter(Boolean);
     const search = searchParams.get("search");
-    // A search of which only the typed period counts: a pot's panel lists all
-    // of its rows for "last week", whatever else the search asks for.
-    const periodOf = searchParams.get("periodOf");
     // One row, for the dialog that has it open. Parts count as rows here.
     const id = searchParams.get("id");
     const dateFrom = searchParams.get("dateFrom");
@@ -81,10 +77,6 @@ export async function GET(request: NextRequest) {
     // ask for the flat view: split children as rows of their own, wrapper
     // parents gone. See `splitVisibility` below.
     const flattenSplits = searchParams.get("flattenSplits") === "true";
-    // The "by pot" view lists each pot on its own and asks for the rest here.
-    // Narrows the rows and their count only: `totals` and `potTotals` keep
-    // covering everything, since the pots are on screen beside this list.
-    const noPot = searchParams.get("noPot") === "true";
 
     // Account/date scope, shared by the list filters and the pot-net totals
     // below. Kept separate from the row-level filters (type, category, search)
@@ -102,21 +94,18 @@ export async function GET(request: NextRequest) {
 
     let searchReading: SearchReading | null = null;
     let searchIds: string[] | null = null;
-    const searchText = search?.trim() ? search : periodOf;
-    if (searchText?.trim()) {
+    if (search?.trim()) {
       // "Last week" is the searcher's, not the server's: around midnight the
       // two can be on different days.
       const today = searchParams.get("today");
       const { financialMonthStartDay } = await getUserPreferences(userId);
-      const parsed = parseSearch(searchText, {
+      const parsed = parseSearch(search, {
         today: isIsoDate(today) ? today : toIsoDate(new Date()),
         startDay: financialMonthStartDay,
       });
-      if (searchText === search) {
-        const result = searchTransactions(parsed, await loadSearchDocs(userId));
-        searchReading = result.reading;
-        searchIds = result.ids;
-      }
+      const result = searchTransactions(parsed, await loadSearchDocs(userId));
+      searchReading = result.reading;
+      searchIds = result.ids;
       // A typed period scopes like the period filter does, so a pot's net
       // covers that period and not the pot's whole life.
       if (parsed.ranges.length) {
@@ -227,11 +216,9 @@ export async function GET(request: NextRequest) {
       Boolean(nearDate) || Boolean(reimbursesExpenseId) || flattenSplits || Boolean(groupId);
     const splitVisibility = id
       ? undefined
-      : noPot
-        ? outsideEveryPot(userId)
-        : flatSplitRows
-          ? eq(transactions.isSplitParent, false)
-          : isNull(transactions.parentTransactionId);
+      : flatSplitRows
+        ? eq(transactions.isSplitParent, false)
+        : isNull(transactions.parentTransactionId);
     const whereClause = and(...conditions, splitVisibility);
 
     // Determine sort column
@@ -515,8 +502,6 @@ export async function GET(request: NextRequest) {
     const potNetQuery = db
       .select({
         groupId: transactions.groupId,
-        // The same for every row of a pot, as below.
-        ownerId: transactions.userId,
         net: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} != 'internal_transfer' THEN ${transactions.amount} ELSE 0 END), 0)`,
         memberCount: sql<number>`COUNT(*)`,
         // Correlated to the row's owner, not the caller: a pot on a shared
@@ -607,15 +592,10 @@ export async function GET(request: NextRequest) {
     let income = directSum?.totalIncome || 0;
     let expense = directSum?.totalExpense || 0;
     const transfers = directSum?.totalTransfers || 0;
-    // What the rows outside every pot add to the net: with the nets of the
-    // caller's own pots this makes the "by pot" view add up to it. Someone
-    // else's pot has no panel there, so its rows (and its net) belong here.
-    let noPotNet = income + expense + transfers;
-    for (const { net: potNet, ownerId } of potNetRows) {
+    for (const { net: potNet } of potNetRows) {
       if (potNet > 0 ? !wantIncome : !wantExpense) continue;
       if (potNet > 0) income += potNet;
       else expense += potNet;
-      if (ownerId !== userId) noPotNet += potNet;
     }
     const net = income + expense + transfers;
 
@@ -639,7 +619,6 @@ export async function GET(request: NextRequest) {
         totalMemberCount: r.totalMemberCount,
         isPartial: r.memberCount < r.totalMemberCount,
       })),
-      noPotNet,
       totals: {
         income,
         expense,

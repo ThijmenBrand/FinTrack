@@ -35,6 +35,8 @@ interface PotSaldoGraphProps {
   lines?: GraphLine[];
   /** Optional horizontal reference line (e.g. target amount). */
   target?: number | null;
+  /** What the reference line says; "Target" and the amount by default. */
+  targetLabel?: string;
   /** Optional today marker (YYYY-MM-DD). */
   today?: string | null;
   /** Color of the actual line. Falls back to primary. */
@@ -64,6 +66,7 @@ export function PotSaldoGraph({
   expectedSeries,
   lines,
   target,
+  targetLabel,
   today,
   lineColor,
   ariaLabel,
@@ -205,6 +208,9 @@ export function PotSaldoGraph({
   };
 
   const targetY = target != null ? chart.yFor(target) : null;
+  // On the left, where a line that builds up is still far below its target;
+  // on the right for one that starts out near it.
+  const labelLeft = targetY != null && Math.abs(chart.yFor(primary[0].value) - targetY) > 24;
   const todayX = today ? chart.xFor(today) : null;
 
   return (
@@ -286,14 +292,14 @@ export function PotSaldoGraph({
               strokeWidth={1}
             />
             <text
-              x={width - PADDING.right - 4}
+              x={labelLeft ? PADDING.left + 4 : width - PADDING.right - 4}
               y={targetY - 4}
-              textAnchor="end"
+              textAnchor={labelLeft ? "start" : "end"}
               fontSize={10}
               fill="currentColor"
               opacity={0.6}
             >
-              Target {formatValue(target!)}
+              {targetLabel ?? t("saldoGraph.target", { amount: formatValue(target!) })}
             </text>
           </g>
         )}

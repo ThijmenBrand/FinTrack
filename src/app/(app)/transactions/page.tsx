@@ -20,7 +20,7 @@ import { AddToPotDialog } from "@/components/add-to-pot-dialog";
 import { AddTransactionDialog } from "@/components/add-transaction-dialog";
 import { TransactionDetailDialog } from "@/components/transaction-detail-dialog";
 import { ReimbursementPicker } from "@/components/reimbursement-picker";
-import { CreatePotDialog, PotDialog } from "@/components/pot-dialog";
+import { CreatePotDialog, PotDialog, type PotTab } from "@/components/pot-dialog";
 import { PotTransactionPicker } from "@/components/pot-transaction-picker";
 import {
   Upload,
@@ -55,12 +55,7 @@ import {
 } from "./_components/transaction-search-bar";
 import { TransactionRow, type RowDate, type RowLayout } from "./_components/transaction-row";
 import { TransactionDays } from "./_components/transaction-days";
-import {
-  PotHeader,
-  PotSection,
-  type PotInRange,
-  type PotView,
-} from "./_components/pot-section";
+import { PotHeader, type PotInRange } from "./_components/pot-header";
 import {
   TransactionContextMenu,
   TransactionNoteDialog,
@@ -94,7 +89,7 @@ export default function TransactionsPageWrapper() {
 }
 
 function TransactionsPage() {
-  const { t, plural, formatCurrency, formatDate } = useI18n();
+  const { t, plural, formatDate } = useI18n();
   const qc = useQueryClient();
   const searchParams = useSearchParams();
 
@@ -152,7 +147,7 @@ function TransactionsPage() {
   const [reimbursePicker, setReimbursePicker] = useState<Transaction | null>(null);
   const [createPotOpen, setCreatePotOpen] = useState(false);
   const [addToPotPicker, setAddToPotPicker] = useState<Pot | null>(null);
-  const [editPot, setEditPot] = useState<Pot | null>(null);
+  const [openPot, setOpenPot] = useState<{ id: string; tab: PotTab } | null>(null);
   const [addToPotTx, setAddToPotTx] = useState<Transaction | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [noteTx, setNoteTx] = useState<Transaction | null>(null);
@@ -179,12 +174,6 @@ function TransactionsPage() {
   const singleAccountFilter =
     accountFilter !== "all" && !accountFilter.includes(",") ? accountFilter : undefined;
   const [potFilter, setPotFilter] = useState(searchParams.get("pot") || "all");
-  // By pot, every pot opens into its own rows and the list keeps the rest.
-  // Narrowed to one pot there is nothing left to group.
-  const [potView, setPotView] = useState<PotView>(
-    searchParams.get("view") === "pot" ? "pot" : "date",
-  );
-  const byPot = !simple && potView === "pot" && potFilter === "all";
   const [categoryFilters, setCategoryFilters] = useState<string[]>(() => searchParams.getAll("category"));
   const [tagFilters, setTagFilters] = useState<string[]>(() => searchParams.getAll("tag"));
   const [excludeCategories, setExcludeCategories] = useState<string[]>(() => searchParams.getAll("excludeCategory"));
@@ -241,7 +230,6 @@ function TransactionsPage() {
     if (search) params.set("search", search);
     if (accountFilter !== "all") params.set("account", accountFilter);
     if (potFilter !== "all") params.set("pot", potFilter);
-    if (potView !== "date") params.set("view", potView);
     categoryFilters.forEach((id) => params.append("category", id));
     tagFilters.forEach((id) => params.append("tag", id));
     typeFilters.forEach((t) => params.append("type", t));
@@ -258,7 +246,7 @@ function TransactionsPage() {
     // client state, once per filter change. Next keeps useSearchParams in sync
     // with the native call.
     window.history.replaceState(null, "", newUrl);
-  }, [search, accountFilter, potFilter, potView, categoryFilters, tagFilters, typeFilters, periodFilter, dateFromOverride, dateToOverride, excludeCategories, excludeTypes, sortBy, sortOrder]);
+  }, [search, accountFilter, potFilter, categoryFilters, tagFilters, typeFilters, periodFilter, dateFromOverride, dateToOverride, excludeCategories, excludeTypes, sortBy, sortOrder]);
 
   // The "hide internal transfers" preference excludes that type from the query
   // without showing up as a removable filter chip. Asking for transfers
@@ -300,7 +288,6 @@ function TransactionsPage() {
     search: search || undefined,
     accountId: accountFilter !== "all" ? accountFilter : undefined,
     groupId: potFilter !== "all" ? potFilter : undefined,
-    noPot: byPot || undefined,
     categoryIds: categoryFilters.length ? categoryFilters : undefined,
     tagIds: tagFilters.length ? tagFilters : undefined,
     excludeCategoryIds: excludeCategories.length ? excludeCategories : undefined,
@@ -337,21 +324,15 @@ function TransactionsPage() {
   );
   const pendingRows = showPending ? (pendingData?.data ?? []) : [];
 
-  // The pots the filtered list touches, newest first, each with its net over
-  // that range rather than its lifetime, so they reconcile with the totals.
-  // A pot on someone else's shared account is theirs: it is not in `pots`,
-  // and its rows only name it.
-  const potsInRange = useMemo(() => {
-    const ranges = new Map((txData?.potTotals ?? []).map((range) => [range.groupId, range]));
-    return pots
-      .flatMap((pot): PotInRange[] => {
-        const range = ranges.get(pot.id);
-        return range ? [{ pot, range }] : [];
-      })
-      .sort((a, b) => b.pot.createdAt.localeCompare(a.pot.createdAt));
-  }, [pots, txData?.potTotals]);
-  const filteredPot =
-    potFilter !== "all" ? potsInRange.find((item) => item.pot.id === potFilter) : undefined;
+  // The pot the list is narrowed to, with its net over the filtered range
+  // rather than its lifetime, so it reconciles with the totals. A pot on
+  // someone else's shared account is theirs: it is not in `pots`, and its rows
+  // only name it.
+  const filteredPot = useMemo((): PotInRange | undefined => {
+    const pot = pots.find((p) => p.id === potFilter);
+    const range = txData?.potTotals?.find((r) => r.groupId === potFilter);
+    return pot && range ? { pot, range } : undefined;
+  }, [pots, potFilter, txData?.potTotals]);
 
   // Sync pagination from query response
   useResetOnChange(txData?.pagination, () => {
@@ -699,11 +680,10 @@ function TransactionsPage() {
   // A filter can match a split through one of its parts, so those start open.
   const revealParts = categoryFilters.length > 0 || tagFilters.length > 0 || !!search;
 
-  // One row, for the list and for the pots' own panels. The callbacks take
-  // the row they act on rather than closing over this one: the parts and
-  // repayments that fold out under it are transactions of their own, and
-  // hand themselves up through the very same ones.
-  const renderRow = (tx: Transaction, layout: RowLayout, date: RowDate, inPanel: boolean) => (
+  // The callbacks take the row they act on rather than closing over this one:
+  // the parts and repayments that fold out under it are transactions of their
+  // own, and hand themselves up through the very same ones.
+  const renderRow = (tx: Transaction, layout: RowLayout, date: RowDate) => (
     <TransactionRow
       key={tx.id}
       tx={tx}
@@ -712,15 +692,13 @@ function TransactionsPage() {
       showCreator={showCreator}
       categories={categoriesFor(tx.accountId)}
       canCreateRule={ownsAccount(tx.accountId)}
-      selected={!inPanel && selectedIds.has(tx.id)}
-      selecting={!inPanel && selecting}
+      selected={selectedIds.has(tx.id)}
+      selecting={selecting}
       highlighted={highlightedId === tx.id}
       categoryFilters={categoryFilters}
       revealParts={revealParts}
-      showPot={!inPanel && potFilter === "all"}
-      // The bulk bar works on the page of the list, which a panel's rows are
-      // not on; opening the pot by itself makes them the list.
-      onToggleSelect={inPanel ? undefined : toggleSelect}
+      showPot={potFilter === "all"}
+      onToggleSelect={toggleSelect}
       onOpen={setSelectedTransaction}
       onContextMenu={handleContextMenu}
       onShowExpense={handleShowExpense}
@@ -733,14 +711,9 @@ function TransactionsPage() {
       transactions={transactions}
       layout={layout}
       byDay={sortBy === "date"}
-      renderRow={(tx, date) => renderRow(tx, layout, date, false)}
+      renderRow={(tx, date) => renderRow(tx, layout, date)}
     />
   );
-  const potActions = {
-    onAddTransactions: setAddToPotPicker,
-    onEdit: setEditPot,
-    onDelete: handleDeletePot,
-  };
 
   const handleSimpleSearch = useCallback((value: string) => {
     setSearch(value);
@@ -1031,55 +1004,21 @@ function TransactionsPage() {
       {/* Authorised but not booked — above the table, in no total. */}
       <PendingTransactions rows={pendingRows} />
 
-      {/* Pots: the one the list is narrowed to, or all that it touches */}
-      {filteredPot ? (
+      {/* A peek into the pot the list is narrowed to */}
+      {filteredPot && (
         <PotHeader
           key={filteredPot.pot.id}
           item={filteredPot}
+          onOpen={(pot) => setOpenPot({ id: pot.id, tab: "overview" })}
           onShowAll={() => removeFilter("pot")}
-          {...potActions}
+          onAddTransactions={setAddToPotPicker}
+          onEdit={(pot) => setOpenPot({ id: pot.id, tab: "settings" })}
+          onDelete={handleDeletePot}
         />
-      ) : (
-        potFilter === "all" &&
-        (potsInRange.length > 0 || byPot) && (
-          <PotSection
-            items={potsInRange}
-            view={potView}
-            onViewChange={(view) => {
-              setPotView(view);
-              clearSelection();
-              setPagination((p) => ({ ...p, page: 1 }));
-            }}
-            scope={{
-              accountId: accountFilter !== "all" ? accountFilter : undefined,
-              dateFrom: dateFrom || undefined,
-              dateTo: dateTo || undefined,
-              // The pots' totals leave out transfers exactly when the list does.
-              excludeTypes: queryExcludeTypes.includes("internal_transfer")
-                ? ["internal_transfer"]
-                : undefined,
-              // A period typed in the search scopes those totals too.
-              periodOf: txData?.search?.ranges.length ? search : undefined,
-            }}
-            renderRow={(tx, layout, date) => renderRow(tx, layout, date, true)}
-            onSelect={handleFilterPot}
-            {...potActions}
-          />
-        )
       )}
 
       {/* Data Table */}
       <TransactionsTable
-        title={byPot ? t("tx.pots.notInPot") : undefined}
-        titleAside={
-          byPot &&
-          txData?.noPotNet !== undefined && (
-            <span className="whitespace-nowrap font-mono text-sm font-semibold tabular-nums">
-              {txData.noPotNet > 0 ? "+" : ""}
-              {formatCurrency(txData.noPotNet)}
-            </span>
-          )
-        }
         pagination={pagination}
         setPagination={setPagination}
         loading={loading}
@@ -1243,11 +1182,11 @@ function TransactionsPage() {
         categories={ownCategories}
       />
 
-      {/* Edit Pot: the pot dialog, opened on its settings */}
+      {/* Everything about the pot, or straight to its settings */}
       <PotDialog
-        potId={editPot?.id ?? null}
-        onOpenChange={(open) => { if (!open) setEditPot(null); }}
-        initialTab="settings"
+        potId={openPot?.id ?? null}
+        onOpenChange={(open) => { if (!open) setOpenPot(null); }}
+        initialTab={openPot?.tab}
       />
 
       {/* Add Transaction to Pot Dialog */}

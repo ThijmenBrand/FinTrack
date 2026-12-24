@@ -1,52 +1,45 @@
 "use client";
 
 import { useMemo } from "react";
-import { CalendarClock, Coins } from "lucide-react";
+import { Coins } from "lucide-react";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PotSaldoGraph } from "@/components/pot-saldo-graph";
 import { SpikeProgress } from "@/components/spike-progress";
-import { SpendProgress } from "@/components/spend-progress";
 import { PlainAmount } from "@/components/plain-amount";
 import { potGraph } from "@/lib/pot-saldo";
 import type { PotPhase } from "@/lib/pot-budget";
+import type { PotSpendGroup } from "@/lib/pot-insights";
 import type { PotDetails } from "@/types/api";
 import { useI18n } from "@/lib/i18n/client";
+import { Section } from "./overview";
+import { SpendBar, SpendFigure } from "./spend-bar";
 
 interface PotHeroProps {
   data: PotDetails;
   phase: PotPhase;
   todayIso: string;
+  groups: PotSpendGroup[];
+  nameOf: (group: PotSpendGroup) => string;
+  colorOf: (group: PotSpendGroup) => string | null;
   onAllocate: () => void;
 }
+
+/** Saving along a payday schedule, as opposed to spending or just grouping. */
+const isSaving = ({ pot, spike }: PotDetails, phase: PotPhase) =>
+  phase === "saving" && spike != null && pot.targetAmount != null && pot.targetDate != null;
 
 /**
  * The top of the pot dialog: what the pot is, and the one figure that matters
  * for where it is now — saved so far while it saves toward its date, spent
  * against the budget once it's being spent, the net for a plain pot.
  */
-export function PotHero({ data, phase, todayIso, onAllocate }: PotHeroProps) {
+export function PotHero({ data, phase, todayIso, groups, nameOf, colorOf, onAllocate }: PotHeroProps) {
   const { t, plural, formatCurrency: fc, formatDate } = useI18n();
-  const { pot, spike, allocations, transactions, budget } = data;
-  const saving = phase === "saving" && spike != null && pot.targetAmount != null && pot.targetDate != null;
+  const { pot, spike, transactions, budget } = data;
+  const saving = isSaving(data, phase);
   const isFullyFunded = saving && pot.fundedAmount >= pot.targetAmount!;
-
-  const graph = useMemo(
-    () =>
-      potGraph({
-        // Without spike stats there's no schedule to save along; show spend.
-        phase: saving ? "saving" : phase === "none" ? "none" : "spending",
-        createdAt: pot.createdAt,
-        targetAmount: pot.targetAmount,
-        fundedAmount: pot.fundedAmount,
-        allocations,
-        transactions,
-        paydaySchedule: spike?.paydaySchedule,
-        todayIso,
-      }),
-    [saving, phase, pot.createdAt, pot.targetAmount, pot.fundedAmount, allocations, transactions, spike, todayIso],
-  );
 
   const description = saving
     ? t("pots.detail.spikeDescription", {
@@ -107,15 +100,17 @@ export function PotHero({ data, phase, todayIso, onAllocate }: PotHeroProps) {
           }
         />
       ) : phase !== "none" && budget.total != null ? (
-        <SpendProgress
-          spent={budget.spent}
-          total={budget.total}
-          status={budget.status}
-          categoryColor={pot.categoryColor}
-          size="detail"
-        />
+        <div className="space-y-3">
+          <SpendFigure budget={{ ...budget, total: budget.total }} />
+          <SpendBar groups={groups} spent={budget.spent} total={budget.total} nameOf={nameOf} colorOf={colorOf} />
+        </div>
       ) : (
-        <PlainAmount netAmount={pot.netAmount} transactionCount={transactions.length} size="detail" />
+        <div className="space-y-3">
+          <PlainAmount netAmount={pot.netAmount} transactionCount={transactions.length} size="detail" />
+          {budget.spent > 0 && (
+            <SpendBar groups={groups} spent={budget.spent} total={null} nameOf={nameOf} colorOf={colorOf} />
+          )}
+        </div>
       )}
 
       {saving && (
@@ -150,22 +145,52 @@ export function PotHero({ data, phase, todayIso, onAllocate }: PotHeroProps) {
           </Button>
         </div>
       )}
+    </>
+  );
+}
 
-      <section className="space-y-2">
-        <h3 className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-          <CalendarClock className="h-3.5 w-3.5" />
-          {saving || phase === "none" ? t("pots.detail.saldoOverTime") : t("pots.hero.spentOverTime")}
-        </h3>
+/** How the pot got here: what was set aside while it saves, what was spent once it doesn't. */
+export function PotTimeline({ data, phase, todayIso }: Pick<PotHeroProps, "data" | "phase" | "todayIso">) {
+  const { t, formatCurrency: fc, formatDate } = useI18n();
+  const { pot, spike, allocations, transactions } = data;
+  const saving = isSaving(data, phase);
+
+  const graph = useMemo(
+    () =>
+      potGraph({
+        // Without spike stats there's no schedule to save along; show spend.
+        phase: saving ? "saving" : phase === "none" ? "none" : "spending",
+        createdAt: pot.createdAt,
+        targetAmount: pot.targetAmount,
+        fundedAmount: pot.fundedAmount,
+        allocations,
+        transactions,
+        paydaySchedule: spike?.paydaySchedule,
+        todayIso,
+      }),
+    [saving, phase, pot.createdAt, pot.targetAmount, pot.fundedAmount, allocations, transactions, spike, todayIso],
+  );
+  // One day of transactions is a dot, not a course.
+  if (!saving && graph.series.length < 2) return null;
+
+  return (
+    <div className="space-y-3">
+      <Section title={saving || phase === "none" ? t("pots.detail.saldoOverTime") : t("pots.hero.spentOverTime")}>
         <PotSaldoGraph
           series={graph.series}
           expectedSeries={graph.expected}
           target={graph.target}
-          today={todayIso}
+          targetLabel={
+            !saving && graph.target != null
+              ? t("pots.budget.totalPlanned", { amount: fc(graph.target) })
+              : undefined
+          }
+          today={saving ? todayIso : null}
           lineColor={pot.categoryColor || undefined}
           ariaLabel={t("pots.detail.saldoAria", { name: pot.name })}
           height={180}
         />
-      </section>
+      </Section>
 
       {saving && allocations.length > 0 && (
         <details className="group rounded-lg border">
@@ -191,6 +216,6 @@ export function PotHero({ data, phase, todayIso, onAllocate }: PotHeroProps) {
           </ul>
         </details>
       )}
-    </>
+    </div>
   );
 }
