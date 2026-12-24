@@ -214,7 +214,7 @@ function SortableAccountCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative rounded-xl border bg-card text-card-foreground shadow-sm transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md ${
+      className={`group relative glass rounded-xl border text-card-foreground transition-[border-color] hover:border-primary/50 ${
         isDragging ? "opacity-50 shadow-lg" : ""
       }`}
     >
@@ -687,7 +687,7 @@ function AccountsPageInner() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">{t("accounts.title")}</h1>
+          <h1 className="page-title">{t("accounts.title")}</h1>
           <p className="max-w-prose text-sm text-muted-foreground">
             {t("accounts.subtitle")}
           </p>

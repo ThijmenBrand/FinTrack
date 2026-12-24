@@ -462,8 +462,6 @@ export const en = {
   "dashboard.clearPinnedBudget": "Show the usual dashboard",
   "dashboard.budgetLimit": "budget limit",
   "dashboard.spentOfTotal": "Spent of total budget",
-  "dashboard.overBudget": "over budget",
-  "dashboard.leftToSpend": "left to spend",
   "dashboard.spentOfWithPct": "spent {spent} of {total} · {pct}%",
   "dashboard.planBudgetSuffix": "{name} budget",
   "dashboard.outsideBudget": "Plus {amount} spent outside any budget:",

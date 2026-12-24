@@ -35,7 +35,7 @@ export function UpcomingPayments({ payments }: { payments: ForecastData["upcomin
           return (
             <li
               key={i}
-              className="w-32 shrink-0 snap-start rounded-md border bg-card px-3 py-2"
+              className="w-32 shrink-0 snap-start rounded-lg border bg-card px-3 py-2"
             >
               <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                 {formatDayMonth(p.date)}

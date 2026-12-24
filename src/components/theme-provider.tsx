@@ -5,9 +5,9 @@ import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes";
 
 /** `--background` of each theme in hex — meta theme-color takes no oklch. */
 const THEME_BACKGROUND: Record<string, string> = {
-  light: "#f9fcff",
-  dark: "#03080f",
-  pink: "#fff0f7",
+  light: "#edf4ff",
+  dark: "#090f23",
+  pink: "#ffeaf3",
 };
 
 /**

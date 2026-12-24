@@ -70,7 +70,7 @@ export function SimpleHero({
             {left >= 0 ? t("budgets.simple.left") : t("budgets.simple.over")}
           </span>
         </p>
-        <div className="mt-2.5 h-3 overflow-hidden rounded-full bg-background">
+        <div className="mt-2.5 h-3 overflow-hidden rounded-full bg-muted">
           <div
             className={`h-full rounded-full bg-linear-to-r ${mood.bar} transition-[width] duration-700 ease-out`}
             style={{ width: `${Math.min(100, Math.max(2, ratio * 100))}%` }}

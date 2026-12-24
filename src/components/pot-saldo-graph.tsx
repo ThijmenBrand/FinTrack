@@ -356,7 +356,7 @@ export function PotSaldoGraph({
       {/* Tooltip */}
       {hoverPoint && (
         <div
-          className="absolute pointer-events-none rounded-md border bg-popover px-2 py-1 text-xs shadow-sm z-10"
+          className="absolute pointer-events-none glass-pop rounded-md border px-2 py-1 text-xs z-10"
           style={{
             left: Math.min(
               Math.max(hoverPoint.sx - 60, PADDING.left),

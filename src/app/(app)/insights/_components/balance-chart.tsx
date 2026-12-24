@@ -548,7 +548,7 @@ export function BalanceChart({ data, isLoading, accountLabel, resets }: Props) {
 
           {hover && hoverInPlot && (
             <div
-              className="pointer-events-none absolute top-2 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 text-xs shadow-md"
+              className="pointer-events-none absolute top-2 -translate-x-1/2 glass-pop rounded-md border px-2.5 py-1.5 text-xs"
               style={{
                 left: `${tipLeftPct}%`,
                 maxWidth: "180px",

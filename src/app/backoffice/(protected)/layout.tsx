@@ -18,12 +18,12 @@ export default async function BackofficeLayout({
   ]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b bg-card">
+    <div className="min-h-screen">
+      <header className="glass-chrome sticky top-0 z-30 border-b">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-6">
             <Link href="/backoffice" className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg gloss">
                 <ShieldCheck className="h-4 w-4" />
               </div>
               <span className="text-sm font-semibold tracking-tight text-foreground">

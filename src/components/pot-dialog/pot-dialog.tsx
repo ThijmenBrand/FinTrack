@@ -67,7 +67,7 @@ export function PotDialog({ potId, onOpenChange, initialTab = "budget", onSaved 
         onOpenChange(open);
       }}
     >
-      <DialogContent className="h-[90dvh] gap-0 p-0 sm:h-[85vh] sm:max-h-[56rem] sm:max-w-2xl">
+      <DialogContent className="h-[90dvh] bg-popover-solid gap-0 p-0 sm:h-[85vh] sm:max-h-[56rem] sm:max-w-2xl">
         {potId && (
           <PotDialogBody
             key={potId}
@@ -265,7 +265,7 @@ function PotDialogBody({
         </div>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as PotTab)}>
-          <div className="sticky top-0 z-10 bg-background pb-2 pt-4 sm:px-6">
+          <div className="sticky top-0 z-10 bg-popover-solid pb-2 pt-4 sm:px-6">
             <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="budget">{t("pots.dialog.tabBudget")}</TabsTrigger>
               <TabsTrigger value="transactions">
@@ -322,7 +322,7 @@ function PotDialogBody({
       </div>
 
       {draft && (
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-background pt-3 sm:px-6 sm:pb-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3 sm:px-6 sm:pb-4">
           {confirmDiscard ? (
             <>
               <p className="mr-auto text-sm">{t("pots.dialog.discardConfirm")}</p>

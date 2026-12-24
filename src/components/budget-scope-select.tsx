@@ -75,7 +75,7 @@ export function BudgetScopeSelect({
         aria-label={t("nav.budgetScope.label")}
         aria-busy={isSwitching}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-lg border bg-background/60 px-2.5 py-2 text-left transition-colors hover:bg-sidebar-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full items-center gap-2.5 rounded-lg border bg-raised/70 px-2.5 py-2 shadow-sm text-left transition-colors hover:bg-sidebar-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           collapsed && "justify-center px-0",
           className,
         )}
@@ -99,7 +99,7 @@ export function BudgetScopeSelect({
         {!collapsed && (
           <>
             <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="block text-[11px] font-medium text-muted-foreground">
                 {isSwitching ? t("nav.budgetScope.switching") : t("nav.budgetScope.heading")}
               </span>
               <span className="block truncate text-sm font-medium text-sidebar-foreground">
@@ -147,7 +147,7 @@ export function BudgetScopeSelect({
         side={variant === "sidebar" ? "right" : "bottom"}
         className="w-72"
       >
-        <DropdownMenuLabel className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
           {t("nav.budgetScope.heading")}
         </DropdownMenuLabel>
         {plans.map((p) => (

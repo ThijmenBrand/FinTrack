@@ -34,7 +34,7 @@ const DesktopDialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-[oklch(0.15_0.05_268/0.4)] backdrop-blur-[3px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -53,8 +53,8 @@ const DesktopDialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed z-50 w-full max-w-lg border border-input bg-background p-5 sm:p-6 shadow-lg duration-200",
-        "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg",
+        "fixed z-50 w-full max-w-lg glass-pop border p-5 sm:p-6 duration-200",
+        "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl",
         "max-h-[85vh] overflow-hidden flex flex-col",
         "data-[state=open]:animate-in data-[state=closed]:animate-out",
         "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
@@ -93,7 +93,7 @@ const MobileDrawerOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <VaulDrawer.Overlay
     ref={ref}
-    className={cn("fixed inset-0 z-50 bg-black/40 backdrop-blur-sm", className)}
+    className={cn("fixed inset-0 z-50 bg-[oklch(0.15_0.05_268/0.4)] backdrop-blur-[3px]", className)}
     {...props}
   />
 ));
@@ -110,7 +110,7 @@ const MobileDrawerContent = React.forwardRef<
     <VaulDrawer.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-3xl border-t bg-background shadow-lg max-h-[90dvh]",
+        "fixed inset-x-0 bottom-0 z-50 flex flex-col glass-pop rounded-t-3xl border-t max-h-[90dvh]",
         className
       )}
       {...props}

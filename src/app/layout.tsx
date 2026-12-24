@@ -40,8 +40,8 @@ export const viewport: Viewport = {
   // one surface instead of a blue strip over a white page. ThemeColorSync
   // corrects it when the in-app theme differs from the OS one.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f9fcff" },
-    { media: "(prefers-color-scheme: dark)", color: "#03080f" },
+    { media: "(prefers-color-scheme: light)", color: "#edf4ff" },
+    { media: "(prefers-color-scheme: dark)", color: "#090f23" },
   ],
 };
 

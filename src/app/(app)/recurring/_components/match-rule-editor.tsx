@@ -74,7 +74,7 @@ export function MatchRuleEditor({
   const fieldLabel = t(MATCH_FIELD_LABEL_KEYS[plan.matchField] ?? MATCH_FIELD_LABEL_KEYS.name);
 
   return (
-    <section className="mt-6 rounded-lg border bg-card p-4">
+    <section className="mt-6 glass rounded-lg border p-4">
       {/* The actions wrap under the text on a phone rather than squeezing it. */}
       <div className="flex flex-wrap items-start gap-3">
         <Wand2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />

@@ -34,7 +34,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <VaulDrawer.Overlay
     ref={ref}
-    className={cn("fixed inset-0 z-50 bg-black/40 backdrop-blur-sm", className)}
+    className={cn("fixed inset-0 z-50 bg-[oklch(0.15_0.05_268/0.4)] backdrop-blur-[3px]", className)}
     {...props}
   />
 ));
@@ -49,7 +49,7 @@ const SheetContent = React.forwardRef<
     <VaulDrawer.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-3xl border-t bg-background shadow-lg",
+        "fixed inset-x-0 bottom-0 z-50 flex flex-col glass-pop rounded-t-3xl border-t",
         className
       )}
       {...props}

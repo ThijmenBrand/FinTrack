@@ -75,7 +75,7 @@ export default function SignupPage() {
           <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <MailCheck className="h-6 w-6" />
           </span>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          <h1 className="page-title text-foreground sm:text-4xl">
             {t("auth.checkEmail")}
           </h1>
           <p className="text-pretty text-lg leading-relaxed text-muted-foreground">
@@ -87,7 +87,7 @@ export default function SignupPage() {
         <p className="text-sm text-muted-foreground">{t("auth.loading")}</p>
       ) : !signupsEnabled ? (
         <div className="space-y-6">
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+          <h1 className="page-title text-foreground">
             {t("auth.createAccountSubtitle")}
           </h1>
           <p className="text-muted-foreground">{t("auth.signupsClosed")}</p>
@@ -96,7 +96,7 @@ export default function SignupPage() {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            <h1 className="page-title text-foreground sm:text-4xl">
               {t("auth.createAccountSubtitle")}
             </h1>
             <p className="text-muted-foreground">{t("auth.signupSubtitle")}</p>

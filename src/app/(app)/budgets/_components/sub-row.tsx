@@ -118,7 +118,7 @@ export function SubRow({
 export function PausedBadge() {
   const { t } = useI18n();
   return (
-    <span className="shrink-0 rounded border px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+    <span className="shrink-0 rounded border px-1.5 py-px text-[11px] font-medium text-muted-foreground">
       {t("recurring.paused")}
     </span>
   );

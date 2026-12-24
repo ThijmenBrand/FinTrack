@@ -34,7 +34,7 @@ export function Segmented<T extends string>({
   return (
     <fieldset className={cn("min-w-0", className)}>
       <legend className="sr-only">{legend}</legend>
-      <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-muted p-1">
+      <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-muted p-1 shadow-[inset_0_1px_2px_var(--shade-soft)]">
         {options.map((option) => (
           <label key={option.value} className="cursor-pointer">
             <input
@@ -51,7 +51,7 @@ export function Segmented<T extends string>({
                 "inline-flex h-7 items-center whitespace-nowrap rounded-md px-3 text-xs font-medium transition-colors max-md:h-9 max-md:px-3.5 max-md:text-sm",
                 "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-background",
                 value === option.value
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "bg-raised text-foreground shadow-md"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >

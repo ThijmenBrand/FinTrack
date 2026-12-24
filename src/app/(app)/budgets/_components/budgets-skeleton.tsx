@@ -55,7 +55,7 @@ export function BudgetsSkeleton() {
       {/* Header. The title never depends on the fetch, so render it for real
           and only placeholder the parts that do. */}
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold tracking-tight lg:text-[1.75rem]">
+        <h1 className="page-title">
           {t("budgets.fallbackTitle")}
         </h1>
         {/* Phone folds these into the title's menu — see BudgetSwitcher. */}

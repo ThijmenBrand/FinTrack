@@ -21,14 +21,14 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">{t("settings.title")}</h1>
+      <h1 className="page-title">{t("settings.title")}</h1>
 
       {/* Bleeds to the viewport edge on mobile so the rail can scroll past the
           page gutter instead of clipping mid-tab. */}
       <div className="-mx-4 mt-4 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <nav
           aria-label={t("settings.title")}
-          className="inline-flex gap-1 rounded-xl border bg-muted/50 p-1"
+          className="inline-flex gap-1 rounded-xl border bg-muted p-1"
         >
           {tabs.map((tab) => {
             const isActive = pathname === tab.href || pathname.startsWith(tab.href + "/");
@@ -42,7 +42,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                   "transition-colors duration-150 focus-visible:outline-none",
                   "focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
-                    ? "bg-card text-foreground shadow-sm"
+                    ? "bg-raised text-foreground shadow-md"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >

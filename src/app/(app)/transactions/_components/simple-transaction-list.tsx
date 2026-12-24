@@ -143,7 +143,7 @@ export function SimpleTransactionList({
     !!search || period !== "all" || category !== "all" || type !== "all";
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
+    <div className="overflow-hidden glass rounded-xl border text-card-foreground">
       <div className="flex flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

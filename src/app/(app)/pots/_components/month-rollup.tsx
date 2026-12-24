@@ -81,7 +81,7 @@ export function MonthRollup({ onOpenPot }: { onOpenPot?: (id: string) => void })
         })}
       </div>
 
-      <div className="rounded-xl border bg-card p-5 shadow-sm max-sm:p-4">
+      <div className="glass rounded-xl border p-5 max-sm:p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p className="text-2xl font-bold tabular-nums tracking-tight">{fc(total)}</p>
           <p className="text-sm text-muted-foreground">{longLabel(month)}</p>

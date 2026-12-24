@@ -71,7 +71,7 @@ export function TransactionBulkBar({
   return (
     // Phones: a floating action bar just above the tab bar, so the actions
     // stay in reach however far down the list the selection was made.
-    <div className="relative flex items-center gap-2 flex-wrap rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-md:z-40 max-md:rounded-2xl max-md:border-border max-md:bg-card/95 max-md:p-3 max-md:shadow-xl max-md:backdrop-blur-xl max-md:animate-in max-md:slide-in-from-bottom-4 max-md:fade-in">
+    <div className="relative flex items-center gap-2 flex-wrap rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-md:z-40 max-md:rounded-2xl max-md:border-border max-md:bg-popover max-md:p-3 max-md:shadow-xl max-md:backdrop-blur-xl max-md:animate-in max-md:slide-in-from-bottom-4 max-md:fade-in">
       <span className="text-sm font-medium max-md:basis-full max-md:py-1.5 max-md:pr-12 max-md:text-[15px] max-md:font-semibold">{t("tx.bulk.selected", { count })}</span>
       <div className="w-48 max-md:order-last max-md:w-full">
         <CategoryPicker

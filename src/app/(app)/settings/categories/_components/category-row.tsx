@@ -241,7 +241,7 @@ export function CategoryRow({
       {expanded && hasRules && (
         <div className="border-t bg-muted/30">
           <div className="px-4 py-2">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+            <p className="text-xs font-medium text-muted-foreground mb-2">
               {t("categories.rulesHeading")}
             </p>
             <div className="space-y-1">

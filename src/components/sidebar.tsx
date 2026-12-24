@@ -52,14 +52,14 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "relative hidden md:flex flex-col border-r bg-sidebar transition-all duration-200",
+        "glass-chrome relative z-10 my-3 ml-3 hidden flex-col rounded-2xl border transition-[width] duration-200 md:flex",
         collapsed ? "w-16" : "w-60"
       )}
       style={{ viewTransitionName: "app-sidebar" }}
     >
       {/* Header / Logo */}
-      <div className="flex h-16 items-center gap-3 border-b px-4">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+      <div className="flex h-16 items-center gap-3 px-4">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg gloss">
           <Landmark className="h-4 w-4" />
         </div>
         {!collapsed && (
@@ -73,7 +73,7 @@ export function Sidebar() {
           where a workspace switcher sits, because that is the promise it
           makes: pick a budget and the app follows. Renders nothing until
           there are two budgets to choose between. */}
-      <div className="px-3 pt-3">
+      <div className="px-3 has-[button]:pb-2">
         <BudgetScopeSelect collapsed={collapsed} />
       </div>
 
@@ -89,7 +89,7 @@ export function Sidebar() {
             )}
           >
             {!collapsed && (
-              <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">
                 {t(group.section)}
               </p>
             )}
@@ -103,13 +103,13 @@ export function Sidebar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isActive
-                      ? "bg-primary/10 text-primary"
+                      ? "bg-raised text-foreground shadow-md"
                       : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                 >
-                  <item.icon className="h-4 w-4 shrink-0" />
+                  <item.icon className={cn("h-4 w-4 shrink-0", isActive && "text-primary")} />
                   {!collapsed && <span>{t(item.labelKey)}</span>}
                 </Link>
               );
@@ -124,7 +124,7 @@ export function Sidebar() {
       </div>
 
       {/* User dropdown */}
-      <div className="border-t p-3">
+      <div className="p-3 pt-0">
         {mounted && user && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger
@@ -213,7 +213,7 @@ export function Sidebar() {
       <button
         onClick={() => setOverride(!collapsed)}
         aria-label={collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
-        className="absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+        className="absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border glass-pop text-muted-foreground hover:text-foreground"
       >
         {collapsed ? (
           <ChevronRight className="h-3 w-3" />

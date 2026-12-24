@@ -329,7 +329,7 @@ function PaceChart({
       </svg>
       {hover !== null && (hoverA !== undefined || hoverB !== undefined) && (
         <div
-          className="pointer-events-none absolute top-0 rounded-md border bg-popover px-2.5 py-1.5 text-xs shadow-md"
+          className="pointer-events-none absolute top-0 glass-pop rounded-md border px-2.5 py-1.5 text-xs"
           style={{
             left: Math.min(Math.max(x(hover) - 70, 0), Math.max(0, width - 150)),
           }}

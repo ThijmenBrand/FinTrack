@@ -15,7 +15,7 @@ export function BackofficeSignOut() {
         await signOut();
         router.push("/backoffice/login");
       }}
-      className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+      className="inline-flex items-center gap-1.5 rounded-md border border-input bg-raised/60 px-3 py-1.5 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
     >
       <LogOut className="h-3.5 w-3.5" />
       {t("backoffice.signOut")}

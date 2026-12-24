@@ -158,7 +158,7 @@ export function NewChip() {
   const { t } = useI18n();
   return (
     <span
-      className={`flex h-9 min-w-28 items-center justify-center rounded-md border border-dashed border-emerald-500/50 px-2.5 text-xs font-semibold uppercase tracking-wide sm:min-w-32 ${REVIEW_TONE.added.text}`}
+      className={`flex h-9 min-w-28 items-center justify-center rounded-md border border-dashed border-emerald-500/50 px-2.5 text-xs font-semibold sm:min-w-32 ${REVIEW_TONE.added.text}`}
     >
       + {t("budgets.review.new")}
     </span>
@@ -203,7 +203,7 @@ export function ReviewBar({
       role="region"
       aria-label={t("budgets.review.region")}
       aria-busy={generating}
-      className="sticky top-2 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card/95 px-4 py-3 shadow-sm backdrop-blur"
+      className="sticky top-2 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 glass-pop rounded-xl border px-4 py-3"
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         {generating ? (

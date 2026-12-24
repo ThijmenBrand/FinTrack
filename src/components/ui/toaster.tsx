@@ -27,10 +27,10 @@ const ICONS: Record<ToastVariant, typeof Info> = {
 
 const TONE: Record<ToastVariant, string> = {
   success:
-    "border-emerald-500/30 bg-emerald-50 text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-950/85 dark:text-emerald-50",
+    "border-emerald-500/30 bg-emerald-50/90 text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-950/85 dark:text-emerald-50",
   error:
-    "border-destructive/35 bg-red-50 text-red-950 dark:border-destructive/45 dark:bg-red-950/85 dark:text-red-50",
-  info: "border-border bg-card text-card-foreground",
+    "border-destructive/35 bg-red-50/90 text-red-950 dark:border-destructive/45 dark:bg-red-950/85 dark:text-red-50",
+  info: "glass-pop text-popover-foreground",
 };
 
 const ICON_TONE: Record<ToastVariant, string> = {
@@ -106,7 +106,7 @@ function ToastCard({ toast }: { toast: Toast }) {
           : undefined
       }
       className={cn(
-        "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border px-3.5 py-3 shadow-lg backdrop-blur-sm",
+        "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border px-3.5 py-3 shadow-lg backdrop-blur-xl",
         TONE[toast.variant],
         drag === null && "transition-[transform,opacity] duration-200",
         leaving

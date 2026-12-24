@@ -223,14 +223,9 @@ export function UnlockScreen({
 
         {methods.passkey && (
           <>
-            <div className="relative flex items-center justify-center">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-border" />
-              </div>
-              <span className="relative bg-background px-2 text-xs text-muted-foreground">
-                {t("auth.or")}
-              </span>
-            </div>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+        {t("auth.or")}
+      </div>
             <button
               type="button"
               onClick={unlockWithPasskey}
@@ -264,7 +259,7 @@ export function UnlockScreen({
           subtitle={canUnlock ? t("unlock.subtitle") : t("unlock.subtitleSignIn")}
         />
 
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-sm">
+        <div className="flex items-center gap-3 glass rounded-xl border p-3">
           <span className="relative shrink-0">
             <UserAvatar
               name={user.name ?? user.email}

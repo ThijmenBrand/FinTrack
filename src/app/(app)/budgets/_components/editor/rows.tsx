@@ -340,7 +340,7 @@ export function AddIncomeRow({ onAdd }: { onAdd: () => void }) {
 /** A heading inside the list, naming what the rows under it are. */
 export function GroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <li className="px-4 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+    <li className="px-4 pb-1 pt-4 text-[11px] font-medium text-muted-foreground">
       {children}
     </li>
   );

@@ -450,8 +450,6 @@ export const nl: Record<MessageKey, string> = {
   "dashboard.clearPinnedBudget": "Toon het gewone dashboard",
   "dashboard.budgetLimit": "budgetgrens",
   "dashboard.spentOfTotal": "Uitgegeven van totaalbudget",
-  "dashboard.overBudget": "boven budget",
-  "dashboard.leftToSpend": "te besteden",
   "dashboard.spentOfWithPct": "{spent} van {total} uitgegeven · {pct}%",
   "dashboard.planBudgetSuffix": "budget {name}",
   "dashboard.outsideBudget": "Daarnaast {amount} uitgegeven buiten elk budget:",

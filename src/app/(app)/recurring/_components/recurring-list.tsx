@@ -163,10 +163,10 @@ export function RecurringList({
       {sections.map(({ type, rows: sectionRows, monthly }) => {
         const { icon: Icon, tone, label, empty } = SECTIONS[type];
         return (
-          <section key={type} className="mt-7">
+          <section key={type} className="glass mt-4 rounded-xl border px-3 pb-2 pt-3 sm:px-4">
             <div className="flex items-center gap-2">
               <Icon className={`h-4 w-4 shrink-0 ${tone}`} aria-hidden="true" />
-              <h2 className="text-xs uppercase tracking-[0.08em] text-muted-foreground">
+              <h2 className="text-sm font-semibold">
                 {t(label)}
               </h2>
               {sectionRows.length > 0 && (

@@ -467,7 +467,7 @@ export function GapChart({ points, valuationDates }: Props) {
 
         {hovered && (
           <div
-            className="pointer-events-none absolute top-0 z-10 rounded-lg border bg-popover px-3 py-2 text-xs shadow-md"
+            className="pointer-events-none absolute top-0 z-10 glass-pop rounded-lg border px-3 py-2 text-xs"
             style={{
               left: Math.min(Math.max(x(hovered.date) - 70, 0), Math.max(0, width - 150)),
             }}

@@ -205,7 +205,7 @@ export function BudgetVsActual({
                             itself, where it would cover the card description. */}
                         {isHovered && (
                           <div
-                            className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs shadow-md"
+                            className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap glass-pop rounded-md border px-2 py-1 text-xs"
                             style={{
                               bottom: `min(calc(${pct}% + 4px), calc(100% - 1.75rem))`,
                             }}

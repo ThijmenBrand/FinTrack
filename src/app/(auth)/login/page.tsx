@@ -190,20 +190,15 @@ export default function LoginPage() {
 
   const biometricSignIn = hasWebAuthn && (
     <>
-      <div className="relative flex items-center justify-center">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border" />
-        </div>
-        <span className="relative bg-background px-2 text-xs text-muted-foreground">
-          {t("auth.or")}
-        </span>
+      <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+        {t("auth.or")}
       </div>
 
       <button
         type="button"
         onClick={handleBiometricLogin}
         disabled={loading}
-        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-input bg-background px-4 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-input bg-raised/60 px-4 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
       >
         <Fingerprint className="h-4 w-4" />
         {t("auth.signInBiometrics")}
@@ -282,7 +277,7 @@ export default function LoginPage() {
           subtitle={t("auth.rememberedSubtitle")}
         />
 
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-sm">
+        <div className="flex items-center gap-3 glass rounded-xl border p-3">
           <UserAvatar
             name={remembered.name ?? remembered.email}
             className="h-10 w-10 text-base"
