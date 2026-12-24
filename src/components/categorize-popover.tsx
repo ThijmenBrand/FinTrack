@@ -82,6 +82,9 @@ interface CategorizePopoverProps {
   /** What an empty category reads as; amber when `needsCategory`. */
   emptyLabel?: string;
   needsCategory?: boolean;
+  /** Set when rendered inside a dialog, whose scroll lock would otherwise
+   *  swallow the mouse wheel over the category list. */
+  inDialog?: boolean;
   /** Replaces the default category-name button, e.g. the phone row's icon. */
   trigger?: ReactElement;
 }
@@ -119,12 +122,13 @@ export function CategorizePopover({
   hideIcon,
   emptyLabel,
   needsCategory,
+  inDialog = false,
   trigger,
 }: CategorizePopoverProps) {
   const { t } = useI18n();
-  // Phones (the card list's breakpoint) get a bottom sheet with the list laid
-  // out in it, where one tap files the row: a popover holding a dropdown and a
-  // Save button is three targets too many for a thumb.
+  // The category list is laid out in the popover itself and a pick files the
+  // row, so categorizing is open, pick, done. Phones (the card list's
+  // breakpoint) get the same thing as a bottom sheet with finger-sized rows.
   const sheet = useMediaQuery("(max-width: 767px)");
   const [open, setOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState(
@@ -141,10 +145,14 @@ export function CategorizePopover({
   const [selectedPotCategoryId, setSelectedPotCategoryId] = useState<string | null>(
     currentPotCategoryId ?? null
   );
-  // A budget line of the row's pot picked here and not saved yet. Saving
-  // turns it into the pot category that line collects (see useFileUnderPotLine).
+  // A budget line of the row's pot picked before the row had a category to
+  // file it under: the next category pick files both. Saving turns the line
+  // into the pot category it collects (see useFileUnderPotLine).
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [lineError, setLineError] = useState<string | null>(null);
+  // A pick was selected but not sent. Keeps Save in reach when "apply to all"
+  // is unticked again after picking, so the pick isn't lost without a trace.
+  const [unsaved, setUnsaved] = useState(false);
   const [createRule, setCreateRule] = useState(false);
   const [rulePattern, setRulePattern] = useState("");
   const [ruleMatchType, setRuleMatchType] = useState("contains");
@@ -290,6 +298,41 @@ export function CategorizePopover({
     }
   };
 
+  // A pick in the list. It files the row straight away, except on desktop with
+  // "apply to all" ticked: that rewrites other transactions too, so there the
+  // pick only selects and the Save button sends it.
+  const staged = createRule && !sheet;
+  const handlePick = (
+    categoryId: string,
+    subLineId: string | null,
+    planId: string | null,
+    potCategoryId: string | null,
+  ) => {
+    if (fileUnderLine.isPending) return;
+    // An explicit pot category is a line choice of its own.
+    const lineId = potCategoryId ? null : selectedLineId;
+    if (!staged && !lineId) {
+      handleSave(categoryId, subLineId, planId, potCategoryId);
+      return;
+    }
+    setSelectedCategoryId(categoryId);
+    setSelectedSubLineId(subLineId);
+    setSelectedPlanId(potCategoryId ? undefined : planId);
+    setSelectedPotCategoryId(potCategoryId);
+    setSelectedLineId(lineId);
+    setUnsaved(true);
+    if (!staged && lineId) void saveToLine(lineId, categoryId);
+  };
+
+  const handleLinePick = (lineId: string) => {
+    setLineError(null);
+    if (selectedCategoryId && !staged) void saveToLine(lineId, selectedCategoryId);
+    else {
+      setSelectedLineId(lineId);
+      if (staged) setUnsaved(true);
+    }
+  };
+
   const handleOpenChange = (next: boolean) => {
     // Every opening starts from the row as it is now: a pick left over
     // from a cancelled edit, or from before a refetch, would otherwise be
@@ -301,6 +344,8 @@ export function CategorizePopover({
       setSelectedPotCategoryId(currentPotCategoryId ?? null);
       setSelectedLineId(null);
       setLineError(null);
+      setCreateRule(false);
+      setUnsaved(false);
     }
     setOpen(next);
   };
@@ -373,8 +418,8 @@ export function CategorizePopover({
   );
 
   // The pot's budget lines as one-tap targets. A line has no category of its
-  // own to pick, so it files the row under the selected category, narrowed to
-  // a pot category only this pot knows.
+  // own, so it files the row under the category it already has, narrowed to a
+  // pot category only this pot knows — or waits for the category to be picked.
   const linePicker = pot && potLines.length > 0 && (
     <div className="space-y-1.5">
       <p id={`pot-lines-${transactionId}`} className="flex items-center gap-1 text-xs font-medium">
@@ -394,12 +439,8 @@ export function CategorizePopover({
               type="button"
               role="radio"
               aria-checked={checked}
-              disabled={!selectedCategoryId || fileUnderLine.isPending}
-              onClick={() => {
-                setLineError(null);
-                if (sheet) void saveToLine(line.id, selectedCategoryId);
-                else setSelectedLineId(line.id);
-              }}
+              disabled={fileUnderLine.isPending}
+              onClick={() => handleLinePick(line.id)}
               className={cn(
                 "inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
                 checked
@@ -425,7 +466,7 @@ export function CategorizePopover({
   );
 
   const ruleOptions = canCreateRule && (
-    <div className="rounded-md border p-3 space-y-3">
+    <div className={cn("space-y-3", sheet && "rounded-md border p-3")}>
       <div className="flex items-start gap-2">
         <Checkbox
           id={`create-rule-${transactionId}`}
@@ -519,14 +560,10 @@ export function CategorizePopover({
             recurringTransactionId={currentRecurringId}
             potCategoryId={selectedPotCategoryId}
             pot={pickerPot}
-            onChange={handleSave}
+            onChange={handlePick}
             categories={categories}
             subCategories={pickerSubCategories}
             accountId={accountId}
-            // ponytail: no create-on-the-fly here — the pick is saved at once,
-            // and a save racing the new category's POST points at nothing.
-            // Create one from the desktop picker or settings.
-            allowCreate={false}
           />
 
           {ruleLink}
@@ -536,27 +573,20 @@ export function CategorizePopover({
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover modal={inDialog} open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>{triggerElement}</PopoverTrigger>
-      {/* The body scrolls, the buttons don't: a pot with a dozen budget lines
-          makes this taller than the screen, and Save is the one control the
-          user came here for. `p-0` moves the padding onto the two panes so the
-          scrollbar runs the full height instead of floating inside it. */}
+      {/* The body scrolls, Save doesn't: a pot with a dozen budget lines makes
+          this taller than the screen. `p-0` moves the padding onto the panes
+          so the scrollbar runs the full height instead of floating inside. */}
       <PopoverContent
+        aria-label={t("categorize.title")}
         className="flex w-80 flex-col overflow-y-hidden p-0"
         align="start"
       >
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-          <div>
-            <h4 className="font-medium text-sm mb-1">{t("categorize.title")}</h4>
-            <p className="text-xs text-muted-foreground break-words">
-              {transactionDescription}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label className="text-xs">{t("common.category")}</Label>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="p-1">
             <CategoryPicker
+              inline="compact"
               value={selectedCategoryId || null}
               subLineId={selectedSubLineId}
               recurringTransactionId={
@@ -564,48 +594,38 @@ export function CategorizePopover({
               }
               potCategoryId={selectedPotCategoryId}
               pot={pickerPot}
-              onChange={(categoryId, subLineId, planId, potCategoryId) => {
-                setSelectedCategoryId(categoryId);
-                setSelectedSubLineId(subLineId);
-                setSelectedPlanId(potCategoryId ? undefined : planId);
-                setSelectedPotCategoryId(potCategoryId);
-                // An explicit pot category is a line choice of its own.
-                if (potCategoryId) setSelectedLineId(null);
-              }}
+              onChange={handlePick}
               categories={categories}
               subCategories={pickerSubCategories}
               accountId={accountId}
-              className="h-8 text-sm"
             />
-            {ruleLink}
           </div>
 
-          {linePicker}
-
-          {ruleOptions}
+          {(linePicker || ruleOptions || ruleLink) && (
+            <div className="space-y-3 border-t p-3">
+              {linePicker}
+              {ruleOptions}
+              {ruleLink}
+            </div>
+          )}
         </div>
 
-        <div className="flex shrink-0 justify-end gap-2 border-t px-4 py-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setOpen(false)}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            size="sm"
-            onClick={() =>
-              selectedLineId
-                ? void saveToLine(selectedLineId, selectedCategoryId)
-                : handleSave(selectedCategoryId, selectedSubLineId, selectedPlanId, selectedPotCategoryId)
-            }
-            disabled={saving || fileUnderLine.isPending || !selectedCategoryId}
-          >
-            {saving || fileUnderLine.isPending ? t("categorize.saving") : t("common.save")}
-            {!saving && !fileUnderLine.isPending && <Check className="ml-1 h-3 w-3" />}
-          </Button>
-        </div>
+        {(staged || unsaved) && (
+          <div className="flex shrink-0 justify-end border-t px-3 py-2">
+            <Button
+              size="sm"
+              onClick={() =>
+                selectedLineId
+                  ? void saveToLine(selectedLineId, selectedCategoryId)
+                  : handleSave(selectedCategoryId, selectedSubLineId, selectedPlanId, selectedPotCategoryId)
+              }
+              disabled={saving || fileUnderLine.isPending || !selectedCategoryId}
+            >
+              {saving || fileUnderLine.isPending ? t("categorize.saving") : t("common.save")}
+              {!saving && !fileUnderLine.isPending && <Check className="ml-1 h-3 w-3" />}
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

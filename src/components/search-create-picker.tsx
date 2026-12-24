@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -80,8 +80,10 @@ interface SearchCreatePickerProps<T extends PickerItem> {
   trigger?: ReactNode;
   /** Render the search and list in place, no popover — for a bottom sheet,
    *  where a popover over a phone keyboard has nowhere to go. Rows grow to
-   *  finger size and the search doesn't grab focus (and the keyboard). */
-  inline?: boolean;
+   *  finger size and the search doesn't grab focus (and the keyboard).
+   *  "compact" is the same thing for a mouse: the popover's own row size and
+   *  focus, for a caller that already is a popover. */
+  inline?: boolean | "compact";
   labels: {
     search: MessageKey;
     empty: MessageKey;
@@ -122,6 +124,7 @@ export function SearchCreatePicker<T extends PickerItem>({
 }: SearchCreatePickerProps<T>) {
   const { t } = useI18n();
   const listId = useId();
+  const touch = inline === true;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // null until arrow keys, typing or a hover move it: then the list starts on
@@ -191,7 +194,7 @@ export function SearchCreatePicker<T extends PickerItem>({
         {extra.label}
       </>
     ),
-    disabled: extraBusy !== null,
+    disabled: creating || extraBusy !== null,
     onSelect: async () => {
       setExtraBusy(extra.key);
       try {
@@ -227,9 +230,12 @@ export function SearchCreatePicker<T extends PickerItem>({
       ),
       // Inline, depth 1 lands the dot under its category's name, past the
       // 28px icon and the row's gap.
-      indent: item.depth ? (inline ? 12 + item.depth * 40 : 8 + item.depth * 14) : undefined,
+      indent: item.depth ? (touch ? 12 + item.depth * 40 : 8 + item.depth * 14) : undefined,
       section: item.section,
       selected: isSelected(item.id),
+      // Inline, a create is on its way to being the answer: a second pick
+      // would race it, and the new item's own row may not exist yet.
+      disabled: !!inline && (creating || extraBusy !== null),
       onSelect: () => {
         onSelect(item.id);
         afterPick();
@@ -245,7 +251,7 @@ export function SearchCreatePicker<T extends PickerItem>({
                 <span className="truncate">{t(labels.create!, { name })}</span>
               </>
             ),
-            disabled: creating,
+            disabled: creating || extraBusy !== null,
             onSelect: handleCreate,
           },
         ]
@@ -286,6 +292,23 @@ export function SearchCreatePicker<T extends PickerItem>({
   // after it (an inline sheet's sub-lines) can't shift it onto a neighbour.
   const active = picked ?? Math.max(0, options.findIndex((option) => option.selected));
 
+  // Keyboard travel crosses a list longer than its box. Landing on the first
+  // row of a band scrolls its heading in too, so you can always see which half
+  // you are looking at; "nearest" is a no-op while the target is on screen.
+  // Memoised so it only runs when the active row moves (or rows load in above
+  // it), not on every render: inline, typing in a field beside the list would
+  // otherwise keep pulling the scroll back here.
+  const activeKey = options[active]?.key;
+  const scrollToActive = useCallback(
+    (el: HTMLButtonElement | null) => {
+      const heading = el?.previousElementSibling;
+      if (heading?.tagName === "P") heading.scrollIntoView({ block: "nearest" });
+      el?.scrollIntoView({ block: "nearest" });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new identity is what re-runs the ref
+    [activeKey, items.length],
+  );
+
   const move = (delta: number) => {
     if (options.length === 0) return;
     setActive((active + delta + options.length) % options.length);
@@ -303,9 +326,9 @@ export function SearchCreatePicker<T extends PickerItem>({
         setActive(0);
       }}
       placeholder={t(labels.search)}
-      autoFocus={!inline}
-      // 16px inline: iOS zooms the page into any smaller focused input.
-      className={inline ? "h-11 text-base" : "h-8 text-xs"}
+      autoFocus={!touch}
+      // 16px on touch: iOS zooms the page into any smaller focused input.
+      className={touch ? "h-11 text-base" : "h-8 text-xs"}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           // The popover closes itself; stop the key reaching a dialog behind it.
@@ -320,6 +343,8 @@ export function SearchCreatePicker<T extends PickerItem>({
           move(-1);
         } else if (e.key === "Enter") {
           e.preventDefault();
+          // A repeat is the Enter that opened the popover, still held down.
+          if (e.repeat) return;
           const option = options[active];
           if (option && !option.disabled) option.onSelect();
         }
@@ -332,7 +357,7 @@ export function SearchCreatePicker<T extends PickerItem>({
       id={listId}
       role="listbox"
       aria-multiselectable={multi || undefined}
-      className={cn("mt-1 overflow-y-auto overscroll-contain", inline ? "max-h-[50dvh]" : "max-h-64")}
+      className={cn("mt-1 overflow-y-auto overscroll-contain", touch ? "max-h-[50dvh]" : "max-h-64")}
     >
       {bands.map((band, b) => (
         <div
@@ -349,7 +374,7 @@ export function SearchCreatePicker<T extends PickerItem>({
             <p
               className={cn(
                 "px-2 pb-1 text-[11px] font-medium text-muted-foreground",
-                inline && "px-3 text-xs",
+                touch && "px-3 text-xs",
                 b === 0 ? "pt-1.5" : "mt-1 border-t pt-2",
               )}
             >
@@ -368,25 +393,14 @@ export function SearchCreatePicker<T extends PickerItem>({
                 disabled={option.disabled}
                 onClick={option.onSelect}
                 onMouseEnter={() => setActive(i)}
-                // Keyboard travel now crosses a list longer than the box.
-                // Landing on the first row of a band scrolls its heading in
-                // too, so you can always see which half you are looking at;
-                // "nearest" is a no-op while the target is already on screen.
-                ref={
-                  i === active
-                    ? (el) => {
-                        const head = j === 0 && band.section ? el?.previousElementSibling : el;
-                        head?.scrollIntoView({ block: "nearest" });
-                      }
-                    : null
-                }
+                ref={i === active ? scrollToActive : null}
                 style={option.indent ? { paddingLeft: option.indent } : undefined}
                 className={cn(
                   "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm disabled:opacity-50",
-                  inline && "min-h-11 gap-3 rounded-md px-3 text-[15px] active:bg-accent",
+                  touch && "min-h-11 gap-3 rounded-md px-3 text-[15px] active:bg-accent",
                   // On a phone a tap fires mouseenter too, so the highlight
                   // would only ever trail the finger; the check says it instead.
-                  i === active && !inline && "bg-accent",
+                  i === active && !touch && "bg-accent",
                   option.selected && "font-medium",
                   option.muted && "text-muted-foreground",
                 )}
@@ -411,7 +425,7 @@ export function SearchCreatePicker<T extends PickerItem>({
 
   if (inline) {
     return (
-      <div className="flex min-h-0 flex-col gap-2">
+      <div className={cn("flex min-h-0 flex-col", touch && "gap-2")}>
         {search}
         {list}
       </div>
