@@ -26,6 +26,8 @@ export const IRREGULAR_MONTHS = 12;
 const IRREGULAR_HALF_LIFE = 6;
 /** One month counts for at most this many times the median month with any. */
 const IRREGULAR_CAP = 3;
+/** A regular payee silent for less than this may just be late. */
+const ENDED_MIN_DAYS = 45;
 
 export interface DatedAmount {
   /** YYYY-MM-DD */
@@ -185,8 +187,11 @@ function standingTransfer(
   }
 }
 
-/** Signed average month of a series without a rhythm; 0 when it isn't a habit. */
-function irregularMonth(group: TransferLeg[], start: string, asOf: string): number {
+/**
+ * Signed average month of money that comes or goes without a rhythm; 0 when it
+ * isn't a habit. Used for transfers, and for income no plan or payee explains.
+ */
+export function irregularMonth(group: DatedAmount[], start: string, asOf: string): number {
   // The same months `learnSpending` looks at, newest first, so the top-ups are
   // weighed against the spending they paid for: a month the history starts
   // halfway through is left out, one still running counts for its share.
@@ -219,6 +224,32 @@ function irregularMonth(group: TransferLeg[], start: string, asOf: string): numb
     weights += weight * share;
   });
   return sum / weights;
+}
+
+/**
+ * Leaves out the payees that used to pay regularly and stopped: a former
+ * employer's salary says nothing about the income to come. Someone who paid
+ * only once or twice never had a rhythm to break, and stays.
+ */
+export function withoutEndedPayees<T extends DatedAmount & { payee: string | null }>(
+  rows: T[],
+  asOf: string,
+): T[] {
+  const dates = new Map<string, string[]>();
+  for (const { payee, date } of rows) {
+    if (!payee) continue;
+    const list = dates.get(payee);
+    if (list) list.push(date);
+    else dates.set(payee, [date]);
+  }
+  const ended = new Set<string>();
+  for (const [payee, list] of dates) {
+    if (list.length < HABIT_MONTHS) continue;
+    list.sort();
+    const gap = median(list.slice(1).map((d, i) => daysBetween(list[i], d)));
+    if (daysBetween(list[list.length - 1], asOf) > Math.max(ENDED_MIN_DAYS, gap * 2)) ended.add(payee);
+  }
+  return rows.filter((r) => !r.payee || !ended.has(r.payee));
 }
 
 /** `day` in that month, or the month's last day when it is shorter. */

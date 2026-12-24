@@ -99,7 +99,8 @@ describe("getBalanceForecast", () => {
 
   it("estimates everyday spending without plans, pots or transfers in it", async () => {
     await db.insert(transactionGroups).values({ id: "pot", userId: ME, name: "Trip" });
-    for (let week = 0; week < 13; week++) {
+    // Ten weeks: never three whole months, which would be learned per month.
+    for (let week = 0; week < 10; week++) {
       const date = iso(-1 - week * 7);
       await tx("main", date, -70);
       await tx("main", date, -500, { groupId: "pot" });
@@ -107,8 +108,8 @@ describe("getBalanceForecast", () => {
     }
     // Once: a transfer that keeps happening is carried on.
     await tx("main", iso(-1), -500, { type: "internal_transfer" });
-    // The first day of history has to reach back the full thirteen weeks.
-    await tx("main", iso(-100), 1);
+    // The first day of history has to reach back the full ten weeks.
+    await tx("main", iso(-75), 1);
 
     const main = await forecast();
     expect(main.weeklySpend).toBe(70);
@@ -313,5 +314,23 @@ describe("getBalanceForecast", () => {
       });
     }
     expect(change(await forecast())).toBeLessThanOrEqual(-200);
+  });
+
+  it("counts income that comes at odd times and in odd amounts", async () => {
+    await spend1800();
+    for (let back = 1; back <= 8; back++) {
+      await tx("main", inMonth(back, ((back * 7) % 27) + 1), 1500 + (back % 3) * 300, { name: `Client ${back}` });
+    }
+    const main = await forecast();
+    // Without the income this fell by about 5400.
+    expect(Math.abs(change(main))).toBeLessThan(700);
+    expect(main.hasIncoming).toBe(true);
+  });
+
+  it("does not expect a former salary or a windfall again", async () => {
+    await spend1800();
+    for (let back = 5; back <= 8; back++) await tx("main", inMonth(back, 24), 1800, { name: "Old Employer" });
+    await tx("main", inMonth(2, 6), 9000, { name: "Inheritance" });
+    expect(change(await forecast())).toBeLessThan(-4500);
   });
 });

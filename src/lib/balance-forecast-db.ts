@@ -13,11 +13,13 @@ import { getAccountBalances } from "@/lib/account-balances";
 import { isCashAccount } from "@/lib/account-kinds";
 import {
   IRREGULAR_MONTHS,
+  irregularMonth,
   learnTransfers,
   lowestPoint,
   projectBalance,
   shiftDays,
   typicalWeek,
+  withoutEndedPayees,
   type DatedAmount,
   type LearnedTransfers,
   type TransferLeg,
@@ -92,7 +94,8 @@ function notableMonths(
  * What moves a line: recurring plans at what they really cost, transactions
  * already entered with a future date, transfers between accounts (standing ones
  * on their day, irregular top-ups at their usual monthly amount), payees that
- * charge or pay on a steady beat, pots with a target date, and the rest of
+ * charge or pay on a steady beat, other income at its usual monthly amount, pots
+ * with a target date, and the rest of
  * the spending as `spending-model.ts` learned it, seasons included. Every past
  * row feeds exactly one of these, so no euro is counted twice.
  *
@@ -429,17 +432,25 @@ export async function getBalanceForecast(
           end,
         )
       : null;
-    // Unplanned income is only ever expected at its ordinary level: a windfall
-    // is spending money once it is there, not before.
-    const income = model
-      ? learnSpending(
-          rest
-            .filter((r) => r.type === "income" && !r.groupId)
-            .map((r) => ({ date: r.date, spent: r.amount })),
+    // Income without a plan or a rhythm goes on at its average month, however
+    // large each payment is: it is what pays for the spending above. A windfall
+    // hardly counts; it is spending money once it is there, not before.
+    const income = span?.first
+      ? irregularMonth(
+          withoutEndedPayees(
+            rest
+              .filter((r) => r.type === "income" && !r.groupId)
+              .map((r) => ({
+                date: r.date,
+                amount: r.amount,
+                payee: merchantKey(r.name, r.description),
+              })),
+            end,
+          ),
           start,
           end,
         )
-      : null;
+      : 0;
     const young =
       model || !span?.first
         ? null
@@ -456,16 +467,16 @@ export async function getBalanceForecast(
         if (!model) return [m, ((young ?? 0) / 7) * daysInMonth(m)] as const;
         const events = model.eventShare(m);
         const spend = model.expected(m) - events + events * unplanned;
-        return [m, spend - (income?.ordinary(m) ?? 0)] as const;
+        return [m, spend] as const;
       }),
     );
 
     const moved = transfers.get(account.id);
-    const topUps = (moved?.monthlyIn ?? 0) - (moved?.monthlyOut ?? 0);
+    const undated = income + (moved?.monthlyIn ?? 0) - (moved?.monthlyOut ?? 0);
     const points = projectBalance(
       account.currentBalance - ahead,
       own,
-      (date) => ((spendIn.get(date.slice(0, 7)) ?? 0) - topUps) / daysInMonth(date.slice(0, 7)),
+      (date) => ((spendIn.get(date.slice(0, 7)) ?? 0) - undated) / daysInMonth(date.slice(0, 7)),
       today,
       until,
     ).map((p, i) => ({
@@ -481,7 +492,7 @@ export async function getBalanceForecast(
       lowest: lowestPoint(points),
       weeklySpend: model ? (model.level / DAYS_PER_MONTH) * 7 : young,
       hasIncoming:
-        own.some((e) => e.amount > 0) || (income?.level ?? 0) >= 1 || (moved?.monthlyIn ?? 0) >= 1,
+        own.some((e) => e.amount > 0) || income >= 1 || (moved?.monthlyIn ?? 0) >= 1,
       learnedMonths: model?.months ?? 0,
       notable: model?.seasonal ? notableMonths(model, spending, coming.slice(1)) : [],
     };
