@@ -278,3 +278,8 @@ describe("proxy Server Action guard", () => {
     expect(getSession).not.toHaveBeenCalled();
   });
 });
+
+it("serves the home-screen icon to signed-out visitors", async () => {
+  const response = await proxy(new NextRequest("http://localhost:3000/apple-touch-icon.png"));
+  expect(response.headers.get("location")).toBeNull();
+});

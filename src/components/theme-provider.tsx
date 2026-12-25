@@ -2,23 +2,17 @@
 
 import { useEffect } from "react";
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes";
-
-/** `--background` of each theme in hex — meta theme-color takes no oklch. */
-const THEME_BACKGROUND: Record<string, string> = {
-  light: "#edf4ff",
-  dark: "#090f23",
-  pink: "#ffeaf3",
-};
+import { STATUS_BAR_COLOR } from "@/lib/theme-color";
 
 /**
- * Keeps the browser/status-bar colour on the page background. The viewport
+ * Keeps the browser/status-bar colour on the top of the page. The viewport
  * metadata only knows the OS scheme; a user who picked dark (or pink) in the
  * app would otherwise get a light bar over a dark page.
  */
 function ThemeColorSync() {
   const { resolvedTheme } = useTheme();
   useEffect(() => {
-    const color = resolvedTheme && THEME_BACKGROUND[resolvedTheme];
+    const color = STATUS_BAR_COLOR[resolvedTheme as keyof typeof STATUS_BAR_COLOR];
     if (!color) return;
     document
       .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')

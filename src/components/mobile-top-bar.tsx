@@ -63,7 +63,7 @@ export function MobileTopBar() {
       className={cn(
         "app-chrome fixed inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top)] transition-[background-color,border-color,backdrop-filter] duration-200 md:hidden",
         condensed
-          ? "border-b border-border bg-background/70 backdrop-blur-xl backdrop-saturate-150"
+          ? "border-b border-border bg-(--status-bar)/80 backdrop-blur-xl backdrop-saturate-150"
           : "pointer-events-none border-b border-transparent",
       )}
       style={{ viewTransitionName: "app-top-bar" }}

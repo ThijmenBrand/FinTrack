@@ -123,6 +123,8 @@
   --night-right: oklch(0.52 0.2 292 / 0.75);
   --night-floor: oklch(0.55 0.12 215 / 0.55);
 
+  /* Hex twin of STATUS_BAR_COLOR in lib/theme-color.ts. */
+  --status-bar: #bbd5ff;
   --aurora:
     radial-gradient(60rem 44rem at 4% -8%, oklch(0.8 0.12 252 / 0.6), transparent 70%),
     radial-gradient(52rem 42rem at 102% 12%, oklch(0.8 0.11 298 / 0.45), transparent 70%),
@@ -180,6 +182,7 @@
   --gloss-from: oklch(0.6 0.18 252);
   --gloss-to: oklch(0.48 0.21 267);
 
+  --status-bar: #132f71;
   --aurora:
     radial-gradient(60rem 46rem at 2% -10%, oklch(0.5 0.19 258 / 0.5), transparent 70%),
     radial-gradient(54rem 44rem at 104% 14%, oklch(0.47 0.18 294 / 0.38), transparent 70%),
@@ -240,6 +243,7 @@
   --night-right: oklch(0.5 0.17 318 / 0.75);
   --night-floor: oklch(0.55 0.14 20 / 0.5);
 
+  --status-bar: #ffc8d9;
   --aurora:
     radial-gradient(60rem 44rem at 4% -8%, oklch(0.83 0.12 352 / 0.6), transparent 70%),
     radial-gradient(52rem 42rem at 102% 12%, oklch(0.86 0.09 40 / 0.45), transparent 70%),
@@ -371,6 +375,13 @@
     z-index: -1;
     pointer-events: none;
     background-image: var(--aurora);
+  }
+  /* The status bar is one flat colour and the aurora is not: start the page on
+     that colour and ease into the aurora, so there is no edge between them. */
+  @media (max-width: 767px) {
+    body::before {
+      background-image: linear-gradient(to bottom, var(--status-bar), transparent 8rem), var(--aurora);
+    }
   }
   /* No 300ms double-tap-zoom wait on anything tappable. */
   a,
