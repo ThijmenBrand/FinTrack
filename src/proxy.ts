@@ -150,6 +150,9 @@ export async function proxy(request: NextRequest) {
     // A file, not a directory: /favicon.ico, /favicon-32.png.
     /^\/favicon[-.][\w.-]+$/.test(pathname) ||
     isUnderPrefix(pathname, "/icons") ||
+    // iOS fetches this while adding the app to the home screen, which is
+    // often done from the login page.
+    pathname === "/apple-touch-icon.png" ||
     // The image optimizer refetches these server-side without cookies; a
     // redirect to /login makes it report "not a valid image".
     isUnderPrefix(pathname, "/banks")

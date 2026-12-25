@@ -6,6 +6,8 @@ import { QueryProvider } from "@/components/query-provider";
 import { PasskeySetupScreen } from "@/components/passkey-setup-screen";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n, getLocale } from "@/lib/i18n/server";
+import { STARTUP_IMAGES } from "@/lib/splash-screens";
+import { STATUS_BAR_COLOR } from "@/lib/theme-color";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -24,9 +26,12 @@ export async function generateMetadata(): Promise<Metadata> {
       capable: true,
       statusBarStyle: "default",
       title: t("nav.appShortName"),
+      startupImage: STARTUP_IMAGES,
     },
     other: {
-      "mobile-web-app-capable": "yes",
+      // `capable` above only emits the unprefixed name, and iOS ignores launch
+      // images without this one.
+      "apple-mobile-web-app-capable": "yes",
     },
   };
 }
@@ -36,12 +41,12 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  // The status bar takes the page background, so the installed app reads as
-  // one surface instead of a blue strip over a white page. ThemeColorSync
+  // The status bar takes the colour of the top of the page, so the installed app reads as
+  // one surface instead of a pale strip over a blue page. ThemeColorSync
   // corrects it when the in-app theme differs from the OS one.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#edf4ff" },
-    { media: "(prefers-color-scheme: dark)", color: "#090f23" },
+    { media: "(prefers-color-scheme: light)", color: STATUS_BAR_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: STATUS_BAR_COLOR.dark },
   ],
 };
 

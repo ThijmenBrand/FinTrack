@@ -23,6 +23,85 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// ─── Launch screen ───────────────────────────────────────────────────────────
+// Opening the installed app cold means a connection, a redirect to the login or
+// lock screen and that page's HTML before anything can paint; iOS shows blank
+// white for all of it. So the first navigation of a launch is answered from
+// here, without the network, and the launch screen then loads the real page
+// while it stays on screen.
+//
+// It carries nobody's data. Colours mirror src/lib/theme-color.ts, and 'theme'
+// is where next-themes keeps the in-app choice.
+const LAUNCH_HTML = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>FinTrack</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#bbd5ff">
+<style>
+  html { --bar: #bbd5ff; --page: #edf4ff; background: var(--page); }
+  html.dark { --bar: #132f71; --page: #090f23; }
+  html.pink { --bar: #ffc8d9; --page: #ffeaf3; }
+  body { margin: 0; height: 100vh; display: grid; place-items: center; background: linear-gradient(var(--bar), var(--page) 60%); }
+  img { width: 88px; height: 88px; animation: breathe 1.6s ease-in-out .6s infinite; }
+  @keyframes breathe { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { img { animation: none; } }
+</style>
+<script>
+  var theme = null;
+  try { theme = localStorage.getItem('theme'); } catch (e) {}
+  if (theme !== 'light' && theme !== 'dark' && theme !== 'pink') {
+    theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.className = theme;
+  document.querySelector('meta[name="theme-color"]').content =
+    { light: '#bbd5ff', dark: '#132f71', pink: '#ffc8d9' }[theme];
+</script>
+</head>
+<body>
+<img src="/icons/icon-192x192.png" alt="FinTrack">
+<script>
+  var gone = false;
+  function go() {
+    if (gone) return;
+    gone = true;
+    // The worker must not answer this second navigation with the launch screen
+    // again. If a browser ever makes it, the query string gets us past it.
+    var target = '/';
+    try {
+      if (Date.now() - Number(sessionStorage.getItem('launched')) < 10000) target = '/?launched=1';
+      sessionStorage.setItem('launched', Date.now());
+    } catch (e) { target = '/?launched=1'; }
+    location.replace(target);
+  }
+  // After the first paint: leaving sooner would leave nothing on screen.
+  requestAnimationFrame(function () { setTimeout(go, 0); });
+  setTimeout(go, 300);
+</script>
+</body>
+</html>`;
+
+// A launch is the bare start_url with no other window of ours open. The launch
+// screen is itself such a window, which is what lets its own navigation through.
+async function isLaunch(event) {
+  const url = new URL(event.request.url);
+  if (url.pathname !== '/' || url.search) return false;
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return windows.every((w) => w.id === event.resultingClientId);
+}
+
+async function navigate(event) {
+  if (await isLaunch(event).catch(() => false)) {
+    return new Response(LAUNCH_HTML, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+  return fetch(event.request).catch(() => caches.match('/').then((r) => r || Response.error()));
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
 
@@ -33,7 +112,7 @@ self.addEventListener('fetch', (event) => {
   // Skip API routes — finance data must always be fresh
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navigation requests: network-first, falling back to the app shell when
+  // Navigation requests: launch screen first (see above), then network-first, falling back to the app shell when
   // offline.
   //
   // The response itself is deliberately NOT cached. These are the signed-in
@@ -43,9 +122,7 @@ self.addEventListener('fetch', (event) => {
   // cached there. The shell cached at install ('/') is what offline needs, and
   // it carries nobody's data.
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).catch(() => caches.match('/').then((r) => r || Response.error()))
-    );
+    event.respondWith(navigate(event));
     return;
   }
 
